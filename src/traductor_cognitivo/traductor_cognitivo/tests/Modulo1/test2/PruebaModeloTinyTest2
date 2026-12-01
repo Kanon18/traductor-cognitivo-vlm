@@ -1,0 +1,65 @@
+(venv) andrew@andrew-HP-Laptop-14-dq2xxx:~/tesis_ws/src/traductor_cognitivo/traductor_cognitivo$ python modulo1_captura.py 
+Iniciando Módulo 1 (Captura Multimodal)...
+Cargando modelo Whisper (tiny) para reconocimiento de voz...
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test2/orden.wav'
+Modo Test: Usando imagen estática 'tests/test2/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test2/escena.jpg
+ Orden transcrita: 'Y antípica el cubo azul y mueve los disciertas.'
+ Latencia Whisper: 0.4348 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test2/orden.wav'
+Modo Test: Usando imagen estática 'tests/test2/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test2/escena.jpg
+ Orden transcrita: 'Y antípica el cubo azul y mueve los disciertas.'
+ Latencia Whisper: 0.4304 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test2/orden.wav'
+Modo Test: Usando imagen estática 'tests/test2/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test2/escena.jpg
+ Orden transcrita: 'Y antípica el cubo azul y mueve los disciertas.'
+ Latencia Whisper: 0.4191 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test2/orden.wav'
+Modo Test: Usando imagen estática 'tests/test2/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test2/escena.jpg
+ Orden transcrita: 'Y antípica el cubo azul y mueve los disciertas.'
+ Latencia Whisper: 0.4099 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test2/orden.wav'
+Modo Test: Usando imagen estática 'tests/test2/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test2/escena.jpg
+ Orden transcrita: 'Y antípica el cubo azul y mueve los disciertas.'
+ Latencia Whisper: 0.4053 segundos
+==================================================
+
+

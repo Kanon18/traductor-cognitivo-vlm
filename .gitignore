@@ -1,0 +1,14 @@
+# Entorno virtual y caché de Python
+venv/
+__pycache__/
+*.py[cod]
+
+# Carpetas compiladas de ROS 2 (colcon)
+build/
+install/
+log/
+
+# Logs y archivos temporales en la raíz
+RoboDK.debug.txt
+/orden.wav
+/foto_capturada_*.jpg

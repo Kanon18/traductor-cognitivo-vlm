@@ -1,0 +1,66 @@
+(venv) andrew@andrew-HP-Laptop-14-dq2xxx:~/tesis_ws/src/traductor_cognitivo/traductor_cognitivo$ python modulo1_captura.py 
+Iniciando Módulo 1 (Captura Multimodal)...
+Cargando modelo Whisper (base) para reconocimiento de voz...
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test1/orden.wav'
+Modo Test: Usando imagen estática 'tests/test1/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test1/escena.jpg
+ Orden transcrita: 'Identifica el cubo verde y mueve la lista izquierda'
+ Latencia Whisper: 0.7045 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test1/orden.wav'
+Modo Test: Usando imagen estática 'tests/test1/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test1/escena.jpg
+ Orden transcrita: 'Identifica el cubo verde y mueve la lista izquierda'
+ Latencia Whisper: 0.7218 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test1/orden.wav'
+Modo Test: Usando imagen estática 'tests/test1/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test1/escena.jpg
+ Orden transcrita: 'Identifica el cubo verde y mueve la lista izquierda'
+ Latencia Whisper: 0.7058 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test1/orden.wav'
+Modo Test: Usando imagen estática 'tests/test1/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test1/escena.jpg
+ Orden transcrita: 'Identifica el cubo verde y mueve la lista izquierda'
+ Latencia Whisper: 0.7247 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+Modo Test: Usando audio estático 'tests/test1/orden.wav'
+Modo Test: Usando imagen estática 'tests/test1/escena.jpg'
+Transcribiendo orden...
+
+==================================================
+ RESUMEN DEL MÓDULO 1 
+ Imagen procesada: tests/test1/escena.jpg
+ Orden transcrita: 'Identifica el cubo verde y mueve la lista izquierda'
+ Latencia Whisper: 0.7003 segundos
+==================================================
+
+Presiona ENTER para procesar (o escribe 'q' para salir): 
+
