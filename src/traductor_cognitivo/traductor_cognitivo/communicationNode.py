@@ -15,7 +15,12 @@ import requests
 # Importación de los módulos locales en la PC (Ubuntu)
 from modulo1_captura import CapturaMultimodal, MODO_CAMARA
 import modulo3
-from modulo4_control import ModuloControlRobot, IP_ROBOT_DEFECTO, VELOCIDAD_PCT_DEFECTO
+from modulo4_control import (
+    ModuloControlRobot,
+    IP_ROBOT_DEFECTO,
+    VELOCIDAD_PCT_DEFECTO,
+    NOMBRES_ROBOT_ROBODK,
+)
 
 
 # =====================================================================
@@ -179,28 +184,41 @@ class CommunicationNode:
     # -----------------------------------------------------------------
     # ETAPA 1: ADQUISICIÓN EN MÓDULO 1 (LOCAL)
     # -----------------------------------------------------------------
-    def recolectar_desde_modulo1(self, id_tx: str, duracion_audio: int = 10) -> SobreComunicacion:
-        archivo_wav = self.mod1.grabar_audio(duracion=duracion_audio)
-        archivo_img = self.mod1.capturar_foto()
-
-        if not archivo_img or not archivo_wav:
-            raise RuntimeError("El Módulo 1 falló al capturar el audio o la imagen.")
+    def recolectar_desde_modulo1(
+        self,
+        id_tx: str,
+        duracion_audio: int = 10,
+        orden_manual: Optional[str] = None,
+    ) -> SobreComunicacion:
+        if orden_manual is not None:
+            instruccion = self.mod1.preparar_orden_manual(orden_manual)
+            archivo_img = self.mod1.capturar_foto()
+            if not archivo_img:
+                raise RuntimeError("El Módulo 1 falló al capturar la imagen.")
+            latencia_whisper = 0.0
+            origen_orden = "manual"
+        else:
+            archivo_wav = self.mod1.grabar_audio(duracion=duracion_audio)
+            archivo_img = self.mod1.capturar_foto()
+            if not archivo_img or not archivo_wav:
+                raise RuntimeError("El Módulo 1 falló al capturar el audio o la imagen.")
+            t0 = time.perf_counter()
+            instruccion = self.mod1.transcribir_voz(archivo_wav)
+            latencia_whisper = time.perf_counter() - t0
+            self.metricas["latencia_whisper_s"] = round(latencia_whisper, 4)
+            origen_orden = "voz"
 
         img_cv = cv2.imread(archivo_img)
         if img_cv is None:
             raise RuntimeError(f"No se pudo leer la imagen capturada en '{archivo_img}'.")
         alto_nativo, ancho_nativo = img_cv.shape[:2]
 
-        t0 = time.perf_counter()
-        instruccion = self.mod1.transcribir_voz(archivo_wav)
-        latencia_whisper = time.perf_counter() - t0
-        self.metricas["latencia_whisper_s"] = round(latencia_whisper, 4)
-
         payload_m1 = {
             "instruccion": instruccion,
+            "origen_orden": origen_orden,
             "ruta_imagen": archivo_img,
             "resolucion_nativa": [ancho_nativo, alto_nativo],
-            "latencia_whisper_s": round(latencia_whisper, 4)
+            "latencia_whisper_s": round(latencia_whisper, 4),
         }
         return self._crear_sobre(id_tx, MODULO_1, MODULO_2, TIPO_MULTIMODAL, payload_m1)
 
@@ -266,7 +284,7 @@ class CommunicationNode:
             plan_uv["resolucion_nativa"] = datos["resolucion_nativa"]
 
         return self._crear_sobre(sobre_m1_m2.id_transaccion, MODULO_2, MODULO_3, TIPO_PLAN_UV, plan_uv)
-    
+
     # -----------------------------------------------------------------
     # ETAPA 3: COMUNICACIÓN MÓDULO 2 -> MÓDULO 3 (HOMOGRAFÍA LOCAL)
     # -----------------------------------------------------------------
@@ -274,10 +292,14 @@ class CommunicationNode:
         self._validar_sobre(sobre_m2_m3)
         plan_uv = sobre_m2_m3.payload
 
-        # Transformación geométrica [u, v] -> [X, Y] en milímetros.
+        # Transformación geométrica [u, v] -> [X, Y] en milímetros con el desfase del robot activo.
         # En modo físico la verificación de resolución es estricta (error en vez de aviso).
         t0 = time.perf_counter()
-        plan_mm = modulo3.convertir_plan(plan_uv, estricto=not self.mod4.modo_simulacion)
+        plan_mm = modulo3.convertir_plan(
+            plan_uv,
+            estricto=not self.mod4.modo_simulacion,
+            tipo_robot=self.mod4.tipo_robot,
+        )
         self.metricas["modulo3_s"] = round(time.perf_counter() - t0, 4)
 
         return self._crear_sobre(sobre_m2_m3.id_transaccion, MODULO_3, MODULO_4, TIPO_PLAN_MM, plan_mm)
@@ -311,7 +333,7 @@ class CommunicationNode:
         return len(errores) == 0, errores, detalle
 
     # -----------------------------------------------------------------
-    # ETAPA 4: COMUNICACIÓN MÓDULO 3 -> MÓDULO 4 ( EJECUCIÓN ROBÓTICA)
+    # ETAPA 4: COMUNICACIÓN MÓDULO 3 -> MÓDULO 4 (EJECUCIÓN ROBÓTICA)
     # -----------------------------------------------------------------
     def transmitir_m3_a_m4(self, sobre_m3_m4: SobreComunicacion, ensayo: bool = False,
                            detener: Optional[threading.Event] = None) -> bool:
@@ -378,6 +400,7 @@ class CommunicationNode:
                     elif self.mod4.pieza_en_pinza:
                         print("   ⚠️ La pieza queda sujeta en la pinza. Revisa el robot manualmente.")
                     return self._abortar_paso(paso, "destino", motivo)
+
                 if not self.mod4.ir_a_home(detener=detener):
                     return self._abortar_paso("Home", "retorno a Home", self.mod4.motivo_aborto)
         finally:
@@ -401,16 +424,24 @@ class CommunicationNode:
     # -----------------------------------------------------------------
     # CICLO MAESTRO DE EXTREMO A EXTREMO (uso por consola)
     # -----------------------------------------------------------------
-    def ejecutar_ciclo_completo(self, ensayo: bool = False, detener: Optional[threading.Event] = None,
-                                duracion_audio: int = 10) -> bool:
+    def ejecutar_ciclo_completo(
+        self,
+        ensayo: bool = False,
+        detener: Optional[threading.Event] = None,
+        duracion_audio: int = 10,
+        orden_manual: Optional[str] = None,
+    ) -> bool:
         id_tx = str(uuid.uuid4())
         self.reset_metricas()
         t_total = time.perf_counter()
         print(f"\n--- INICIANDO TRANSACCIÓN {id_tx} {'(ENSAYO)' if ensayo else ''} ---")
         try:
             # 1. Módulo 1 -> Nodo (Empaqueta hacia Módulo 2)
-            sobre_1_2 = self.recolectar_desde_modulo1(id_tx, duracion_audio=duracion_audio)
-            print(f"📝 Orden transcrita: '{sobre_1_2.payload['instruccion']}' "
+            sobre_1_2 = self.recolectar_desde_modulo1(
+                id_tx, duracion_audio=duracion_audio, orden_manual=orden_manual
+            )
+            etq_orden = "Orden manual" if sobre_1_2.payload.get("origen_orden") == "manual" else "Orden transcrita"
+            print(f"📝 {etq_orden}: '{sobre_1_2.payload['instruccion']}' "
                   f"(Resolución nativa: {sobre_1_2.payload['resolucion_nativa'][0]}x{sobre_1_2.payload['resolucion_nativa'][1]})")
 
             # 2. Módulo 1 -> Módulo 2 -> Nodo (Empaqueta hacia Módulo 3)
@@ -437,11 +468,13 @@ def _parsear_argumentos() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Orquestador M1->M2->M3->M4 (modo consola)")
     grupo = p.add_mutually_exclusive_group()
     grupo.add_argument("--sim", action="store_true", help="RoboDK en simulación")
-    grupo.add_argument("--fisico", action="store_true", help="Robot Niryo ONE físico")
+    grupo.add_argument("--fisico", action="store_true", help="Robot físico (solo Niryo ONE por el momento)")
+    p.add_argument("--robot", default="Niryo", choices=["Niryo", "Dobot"], help="Tipo de robot (defecto Niryo)")
     p.add_argument("--ensayo", action="store_true", help="Valida el plan e imprime ángulos, sin mover el robot")
     p.add_argument("--ip", default=IP_ROBOT_DEFECTO, help=f"IP del robot (defecto {IP_ROBOT_DEFECTO})")
     p.add_argument("--camara", default=MODO_CAMARA, choices=["test", "usb", "ip"])
     p.add_argument("--velocidad", type=int, default=VELOCIDAD_PCT_DEFECTO, help="Velocidad del brazo (%%)")
+    p.add_argument("--orden", default=None, help="Orden manual por texto (omite micrófono y Whisper)")
     return p.parse_args()
 
 
@@ -454,13 +487,14 @@ if __name__ == "__main__":
     else:
         modo_sim = MODO_SIMULACION_DEFECTO
 
-    print(f"Modo de robot: {'SIMULACIÓN (RoboDK)' if modo_sim else 'FÍSICO (Niryo ONE ' + args.ip + ')'}"
+    nombre_robot = NOMBRES_ROBOT_ROBODK.get(args.robot, args.robot)
+    print(f"Modo de robot: {'SIMULACIÓN (RoboDK - ' + nombre_robot + ')' if modo_sim else 'FÍSICO (' + nombre_robot + ' ' + args.ip + ')'}"
           f"{' | ENSAYO (sin mover)' if args.ensayo else ''}")
 
     nodo = CommunicationNode(
         modo_camara=args.camara,
         modo_simulacion=modo_sim,
-        tipo_robot="Niryo",
+        tipo_robot=args.robot,
         ip_robot=args.ip,
         velocidad_pct=args.velocidad,
     )
@@ -476,6 +510,6 @@ if __name__ == "__main__":
                 if confirmacion.strip() != "EJECUTAR":
                     print("Ciclo cancelado (no se confirmó el área despejada).")
                     continue
-            nodo.ejecutar_ciclo_completo(ensayo=args.ensayo)
+            nodo.ejecutar_ciclo_completo(ensayo=args.ensayo, orden_manual=args.orden)
     finally:
         nodo.cerrar()

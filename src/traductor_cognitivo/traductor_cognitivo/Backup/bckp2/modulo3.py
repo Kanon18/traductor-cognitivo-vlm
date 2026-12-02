@@ -10,19 +10,29 @@ import numpy as np
 # ==========================================
 # 1. Coordenadas en píxeles (Tu clic visual)
 puntos_imagen = np.array([
-    [494, 613],     # Píxel del Centro FRONTAL de la base
-    [1075, 475],    # Píxel del Cubo 1
-    [794, 83],      # Píxel del Cubo 2
-    [79, 196]       # Píxel del Cubo 3
+    [786, 234],     # Píxel del Centro FRONTAL de la base
+    [245, 366],    # Píxel del Punto de calibración 1 (Cubo 1)
+    [511, 726],      # Píxel del Punto de calibración 2 (Cubo 2)
+    [831, 282],      # Píxel del Punto de calibración 3 (Cubo 3)
+    [1172, 621],         # Píxel del Punto de calibración 4 (REEMPLAZAR)
+    [586, 432],         # Píxel del Punto de calibración 5 (REEMPLAZAR)
+    [788, 634],         # Píxel del Punto de calibración 6 (REEMPLAZAR)
+    [985, 441],         # Píxel del Punto de calibración 7 (REEMPLAZAR)
+    [1135, 365]          # Píxel del Punto de calibración 8 (REEMPLAZAR)
 ], dtype="float32")
 
 # 2. Coordenadas físicas medidas desde el FRENTE
 # Como mediste desde el frente y el píxel es el frente, este es tu origen [0,0]
 puntos_reales_frente = np.array([
     [0, 0],           # Origen de medición (Frente de la base)
-    [53, -215],       # Medida real al Cubo 1 
-    [196, -110],      # Medida real al Cubo 2 
-    [155, 155]        # Medida real al Cubo 3 
+    [53, -215],       # Medida real al Punto de calibración 1 (Cubo 1)
+    [196, -110],      # Medida real al Punto de calibración 2 (Cubo 2)
+    [20, 18],       # Medida real al Punto de calibración 3 (Cubo 3)
+    [155, 155],           # Medida real al Punto de calibración 4 (REEMPLAZAR)
+    [80, -80],           # Medida real al Punto de calibración 5 (REEMPLAZAR)
+    [160, 0],           # Medida real al Punto de calibración 6 (REEMPLAZAR)
+    [80, 80],           # Medida real al Punto de calibración 7 (REEMPLAZAR)
+    [50, 140]            # Medida real al Punto de calibración 8 (REEMPLAZAR)
 ], dtype="float32")
 
 # 3. Calcular la Matriz de Homografía (Plano referenciado al frente)
@@ -30,7 +40,7 @@ matriz_homografia, estado = cv2.findHomography(puntos_imagen, puntos_reales_fren
 
 # 4. Desfase para referenciar el resultado al centro del robot (RoboDK)
 # Trasladamos el punto calculado 65 mm hacia adelante para referenciarlo al centro del robot
-DESFASE_X = 65.0 + 50 + 10
+DESFASE_X = 65.0 + 50
 DESFASE_Y = 0.0
 # Si defines (ANCHO, ALTO) de la cámara con la que tomaste 'puntos_imagen',
 # el Módulo 3 verificará automáticamente que la imagen entrante coincida.
@@ -110,25 +120,32 @@ def convertir_plan(json_robot, estricto=False):
     return plan
 
 
-# --- PRUEBA DEL MÓDULO ---
-if __name__ == "__main__":
-    # Transformar el píxel objetivo (Simulando JSON del VLM)
-    x_frente, y_frente = pixel_a_frente(290.0, 236.0)  # Píxel del Cubo 2
-    x_centro_robot = x_frente + DESFASE_X
-    y_centro_robot = y_frente + DESFASE_Y
+# 4. Bucle interactivo para pruebas de píxeles
+while True:
+    entrada = input("Ingresa un píxel [u, v] separado por coma (o 'q' para salir): ")
+    
+    if entrada.strip().lower() == 'q':
+        print("\nSaliendo del verificador de coordenadas del Módulo 3.")
+        sys.exit(0)
+        
+    try:
+        # Extraer y limpiar los valores ingresados por el usuario
+        valores = entrada.split(',')
+        u_ingresado = float(valores[0].strip())
+        v_ingresado = float(valores[1].strip())
+        
+        # Transformar el píxel objetivo (Simulando JSON del VLM)
+        pixel_vlm = np.array([[[u_ingresado, v_ingresado]]], dtype="float32") 
+        coordenada_fisica_frente = cv2.perspectiveTransform(pixel_vlm, matriz_homografia)
+        x_frente, y_frente = coordenada_fisica_frente[0][0]
 
-    print(f"Píxel de entrada [u, v]: [290, 236]")
-    print(f"Distancia desde el FRENTE calculada: [{x_frente:.2f} mm, {y_frente:.2f} mm]")
-    print(f"Coordenada final para RoboDK (CENTRO): [{x_centro_robot:.2f} mm, {y_centro_robot:.2f} mm]")
+        # 5. Aplicar el desfase al resultado final para RoboDK
+        x_centro_robot = x_frente + DESFASE_X
+        y_centro_robot = y_frente + DESFASE_Y
 
-    # Prueba de la interfaz con el Módulo 2: plan con la misma estructura que devuelve el Colab
-    plan_demo = {
-        "comando_original": "prueba de comunicacion exitosa",
-        "plan_subtareas": [{
-            "paso": 1, "accion": "pick_and_place", "objeto": "objeto_dummy",
-            "origen_uv": [343, 87], "destino_uv": [285, 169],
-            "angulo_yaw_grados": 0.0, "estrategia_agarre": "top_down"
-        }]
-    }
-    print("\nPlan convertido (interfaz con el Módulo 2):")
-    print(json.dumps(convertir_plan(plan_demo), indent=2, ensure_ascii=False))
+        print(f"\n📍 Píxel analizado [u, v]: [{u_ingresado}, {v_ingresado}]")
+        print(f"📏 Distancia desde el FRENTE calculada: [{x_frente:.2f} mm, {y_frente:.2f} mm]")
+        print(f"🤖 Coordenada final para RoboDK (CENTRO): [{x_centro_robot:.2f} mm, {y_centro_robot:.2f} mm]\n")
+        
+    except (ValueError, IndexError):
+        print("\n⚠️ Entrada inválida. Por favor, ingresa dos números separados por coma (ejemplo: 400, 50)\n")

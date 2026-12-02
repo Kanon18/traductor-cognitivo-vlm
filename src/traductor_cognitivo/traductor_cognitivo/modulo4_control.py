@@ -40,7 +40,22 @@ except ImportError:
 IP_ROBOT_DEFECTO = "192.168.0.113"
 PUERTO_NIRYO = 40001            # Puerto TCP que usa pyniryo para hablar con el Niryo ONE
 VELOCIDAD_PCT_DEFECTO = 30      # Velocidad máxima del brazo (%) para las primeras pruebas físicas
-HOME_NIRYO_JOINTS_RAD = [0.010, 0.128, -0.126, 0.072, -1.618, 1.217]  # Posición articular de reposo (Home)
+HOME_NIRYO_JOINTS_RAD = [0.010, 0.128, -0.126, 0.072, -1.618, 1.217]  # Posición articular de reposo Niryo (rad)
+HOME_DOBOT_JOINTS_DEG = [0.0, 10.0, 15.0, 0.0]                        # Posición articular de reposo Dobot en RoboDK (deg)
+
+# Carpeta donde residen los scripts y las estaciones .rdk del proyecto
+DIRECTORIO_SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+
+# Correspondencia de estaciones RoboDK para modo simulación (ubicadas en DIRECTORIO_SCRIPTS)
+ESTACIONES_SIMULACION = {
+    "Niryo": "VLM-RobotControl_Niryo.rdk",
+    "Dobot": "VLM-RobotControl_Dobot.rdk",
+}
+
+NOMBRES_ROBOT_ROBODK = {
+    "Niryo": "Niryo One",
+    "Dobot": "Dobot Magician",
+}
 
 
 # =====================================================================
@@ -92,7 +107,13 @@ class ModuloControlRobot:
         self.robot_fisico = None
         self.gripper = None
         self.frame_referencia = 0
+        self.nombre_robot = ""
+        self.z_seguro = 0
+        self.z_mesa = 0
+        self.dof = 6
+        self.pitch_deg = 180.0
         self.home_joints_rad = None
+        self.home_joints_deg = None
         self.pieza_en_pinza = False     # True mientras el gripper sostiene una pieza
         self.motivo_aborto = ""         # "alcance" | "movimiento" | "parada" | "" (último fallo de agarrar/soltar)
         self._pos_actual = None         # Última posición (x, y, z) comandada en coordenadas de RoboDK
@@ -105,9 +126,96 @@ class ModuloControlRobot:
             raise
 
     # -----------------------------------------------------------------
+    # CARGA AUTOMÁTICA DE ESTACIÓN EN SIMULACIÓN
+    # -----------------------------------------------------------------
+    def _cargar_estacion_simulacion(self):
+        """
+        En modo simulación, abre o activa automáticamente el archivo .rdk correspondiente
+        al robot seleccionado, buscándolo en la misma carpeta donde residen los scripts.
+        """
+        nombre_archivo = ESTACIONES_SIMULACION.get(self.tipo_robot)
+        if not nombre_archivo:
+            return
+
+        ruta_estacion = os.path.join(DIRECTORIO_SCRIPTS, nombre_archivo)
+        nombre_estacion = os.path.splitext(nombre_archivo)[0]
+
+        # 1. Comprobar si la estación activa ya corresponde al robot solicitado
+        try:
+            estacion_activa = self.RDK.ActiveStation()
+            if (estacion_activa.Valid()
+                    and estacion_activa.Name() == nombre_estacion
+                    and self.RDK.Item(self.nombre_robot, robolink.ITEM_TYPE_ROBOT).Valid()):
+                print(f"✅ Estación '{nombre_archivo}' ya activa en RoboDK.")
+                return
+        except Exception:
+            pass
+
+        # 2. Comprobar si la estación ya está abierta en otra pestaña de RoboDK y activarla
+        try:
+            for st in self.RDK.getOpenStations():
+                if st.Valid() and st.Name() == nombre_estacion:
+                    self.RDK.setActiveStation(st)
+                    if self.RDK.Item(self.nombre_robot, robolink.ITEM_TYPE_ROBOT).Valid():
+                        print(f"✅ Estación '{nombre_archivo}' reactivada en RoboDK.")
+                        return
+        except Exception:
+            pass
+
+        # 3. Cargar el archivo .rdk desde la carpeta local de los scripts
+        if not os.path.isfile(ruta_estacion):
+            raise FileNotFoundError(
+                f"No se encontró la estación de simulación '{nombre_archivo}' en '{DIRECTORIO_SCRIPTS}'. "
+                f"Coloca el archivo .rdk junto a los scripts o abre la estación manualmente."
+            )
+
+        print(f"📂 Cargando estación de simulación: {ruta_estacion}")
+        self.RDK.AddFile(ruta_estacion)
+
+        # Garantizar que la estación recién abierta quede como activa
+        try:
+            for st in self.RDK.getOpenStations():
+                if st.Valid() and st.Name() == nombre_estacion:
+                    self.RDK.setActiveStation(st)
+                    break
+        except Exception:
+            pass
+
+        time.sleep(0.3)
+
+    # -----------------------------------------------------------------
     # ARRANQUE
     # -----------------------------------------------------------------
     def _inicializar(self, ip_robot):
+        # 0. Perfil cinemático del robot (falla rápido antes de abrir RoboDK si no aplica)
+        if self.tipo_robot == "Niryo":
+            self.nombre_robot = NOMBRES_ROBOT_ROBODK["Niryo"]
+            self.z_seguro = 250
+            self.z_mesa = 140  # 30 #150
+            self.dof = 6
+            self.pitch_deg = 180.0
+            self.home_joints_rad = list(HOME_NIRYO_JOINTS_RAD)
+            self.home_joints_deg = None
+
+        elif self.tipo_robot == "Dobot":
+            if not self.modo_simulacion:
+                raise NotImplementedError(
+                    "El Dobot Magician está habilitado únicamente en modo simulación (RoboDK) por el momento. "
+                    "Activa 'Modo Simulación' para trabajar con Dobot."
+                )
+            self.nombre_robot = NOMBRES_ROBOT_ROBODK["Dobot"]
+            self.z_seguro = 120   # Altura segura sobre los cubos (mm); en reposo [0,0,0,0] el TCP está en Z=190 mm
+            self.z_mesa = 25      # Altura de agarre sobre la mesa (mm, ajustar según altura del cubo en la estación)
+            self.dof = 4
+            self.pitch_deg = 180.0  # Coincide con Rot[180, 0, -180] en RoboDK (TCP apuntando verticalmente hacia abajo)
+            self.home_joints_rad = None
+            self.home_joints_deg = list(HOME_DOBOT_JOINTS_DEG)
+
+        else:
+            raise ValueError(
+                f"Tipo de robot no soportado: '{self.tipo_robot}'. Opciones válidas: 'Niryo', 'Dobot'."
+            )
+
         # 1. Ajuste de los parámetros de inicio de RoboDK
         if self.modo_simulacion:
             self.RDK = robolink.Robolink()
@@ -120,24 +228,22 @@ class ModuloControlRobot:
             print("Error: El motor de RoboDK no pudo iniciarse.")
             raise RuntimeError("El motor de RoboDK no pudo iniciarse.")
 
-        if not self.modo_simulacion:
-            self.RDK.AddFile(os.path.expanduser("~/RoboDK/Robots/Niryo-One.robot"))
-            # Si prefieres cargar tu estación completa (con el gripper incluido):
-            # self.RDK.AddFile("/ruta/completa/a/VLM-RobotControl.rdk")
-
-        if self.tipo_robot == "Niryo":
-            self.nombre_robot = 'Niryo One'
-            self.z_seguro = 250
-            self.z_mesa = 140  # 30 #150
-            self.dof = 6
-            self.home_joints_rad = list(HOME_NIRYO_JOINTS_RAD)
+        # 2. Carga de estación (simulación) o modelo .robot (físico -NOUI)
+        if self.modo_simulacion:
+            self._cargar_estacion_simulacion()
+        else:
+            if self.tipo_robot == "Niryo":
+                self.RDK.AddFile(os.path.expanduser("~/RoboDK/Robots/Niryo-One.robot"))
+                # Si prefieres cargar tu estación completa (con el gripper incluido):
+                # self.RDK.AddFile(os.path.join(DIRECTORIO_SCRIPTS, ESTACIONES_SIMULACION["Niryo"]))
 
         self.robot = self.RDK.Item(self.nombre_robot, robolink.ITEM_TYPE_ROBOT)
         if not self.robot.Valid():
             if self.modo_simulacion:
+                nombre_rdk = ESTACIONES_SIMULACION.get(self.tipo_robot, "la estación .rdk")
                 raise RuntimeError(
-                    f"No se encontró el robot '{self.nombre_robot}' en la estación de RoboDK abierta. "
-                    f"Carga la estación con el robot antes de iniciar."
+                    f"No se encontró el robot '{self.nombre_robot}' dentro de la estación '{nombre_rdk}'. "
+                    f"Verifica el nombre del robot en el árbol de RoboDK."
                 )
             raise RuntimeError(
                 f"No se pudo cargar el robot '{self.nombre_robot}' desde ~/RoboDK/Robots/Niryo-One.robot."
@@ -150,7 +256,7 @@ class ModuloControlRobot:
                 self.gripper = child
                 break
 
-        self.frame_referencia = self.RDK.Item('Niryo One Base', robolink.ITEM_TYPE_FRAME)
+        self.frame_referencia = self.RDK.Item(f"{self.nombre_robot} Base", robolink.ITEM_TYPE_FRAME)
         if not self.frame_referencia.Valid():
             self.frame_referencia = 0
 
@@ -186,8 +292,10 @@ class ModuloControlRobot:
                 print("✅ Niryo ONE conectado y calibrado exitosamente en red física.")
 
             elif self.tipo_robot == "Dobot":
-                # Aquí iría la inicialización con pydobot(port=ip_robot)
-                pass
+                # Bloque reservado para futura integración física con pydobot(port=ip_robot)
+                raise NotImplementedError(
+                    "La conexión física con Dobot Magician aún no está implementada."
+                )
 
         # Aseguramos que RoboDK se mantenga en modo simulación matemáticamente
         self.RDK.setRunMode(robolink.RUNMODE_SIMULATE)
@@ -197,15 +305,15 @@ class ModuloControlRobot:
         if self.robot_fisico is not None:
             try:
                 self.robot_fisico.close_connection()
-                print("Conexión con el Niryo ONE cerrada.")
+                print(f"Conexión con {self.nombre_robot or self.tipo_robot} cerrada.")
             except Exception as e:
-                print(f"⚠️ Error al cerrar la conexión con el Niryo ONE: {e}")
+                print(f"⚠️ Error al cerrar la conexión con {self.nombre_robot or self.tipo_robot}: {e}")
             self.robot_fisico = None
 
         if self.RDK is not None:
             try:
                 if self.modo_simulacion:
-                    # RoboDK lo abrió el usuario: solo nos desconectamos, no lo cerramos
+                    # En modo simulación solo nos desconectamos para dejar visible la ventana de RoboDK
                     self.RDK.Disconnect()
                 else:
                     print("Cerrando motor de cálculo en segundo plano.")
@@ -235,9 +343,15 @@ class ModuloControlRobot:
         signos = [1, -1, -1, 1, -1, 1]
         return [s * r * 180.0 / robomath.pi for s, r in zip(signos, angulos_rad[:6])]
 
+    def _robodk_a_rad(self, angulos_grados):
+        """Convierte los ángulos articulares de RoboDK (deg) a radianes según el robot activo."""
+        if self.tipo_robot == "Niryo":
+            return self._robodk_a_niryo_rad(angulos_grados)
+        return [a * robomath.pi / 180.0 for a in angulos_grados[:self.dof]]
+
     def _pose(self, x, y, z, yaw_grados=0):
-        pitch_rad = 180 * robomath.pi / 180
-        yaw_rad = yaw_grados * robomath.pi / 180
+        pitch_rad = self.pitch_deg * robomath.pi / 180.0
+        yaw_rad = yaw_grados * robomath.pi / 180.0
         return robomath.transl(x, y, z) * robomath.rotz(yaw_rad) * robomath.roty(pitch_rad)
 
     def validar_alcance_y_obtener_angulos(self, pose_objetivo):
@@ -251,6 +365,21 @@ class ModuloControlRobot:
             return False
         if len(angulos) < self.dof:
             return False
+
+        # Verificación adicional de límites articulares para Dobot (4 DOF) en simulación
+        if self.tipo_robot == "Dobot":
+            try:
+                lim_inf, lim_sup, _ = self.robot.JointLimits()
+                inf_list = lim_inf.list()
+                sup_list = lim_sup.list()
+                if len(inf_list) >= self.dof and len(sup_list) >= self.dof:
+                    tol = 0.5
+                    for a, lo, hi in zip(angulos[:self.dof], inf_list[:self.dof], sup_list[:self.dof]):
+                        if a < lo - tol or a > hi + tol:
+                            return False
+            except Exception:
+                pass
+
         return angulos
 
     def validar_punto(self, x, y, yaw_grados=0):
@@ -265,7 +394,7 @@ class ModuloControlRobot:
             if not angulos:
                 resultado["fallo_en"] = f"z_{nombre}"
                 return resultado
-            resultado[f"joints_{nombre}_rad"] = [round(r, 3) for r in self._robodk_a_niryo_rad(angulos)]
+            resultado[f"joints_{nombre}_rad"] = [round(r, 3) for r in self._robodk_a_rad(angulos)]
         resultado["ok"] = True
         return resultado
 
@@ -435,12 +564,21 @@ class ModuloControlRobot:
         if self._parada(detener):
             return False
 
-        if not self.home_joints_rad:
+        if self.tipo_robot == "Niryo":
+            if not self.home_joints_rad:
+                print("⚠️ No hay posición Home configurada para Niryo.")
+                return False
+            angulos_robodk_deg = self._niryo_rad_a_robodk(self.home_joints_rad)
+        elif self.tipo_robot == "Dobot":
+            if not self.home_joints_deg:
+                print("⚠️ No hay posición Home configurada para Dobot.")
+                return False
+            angulos_robodk_deg = list(self.home_joints_deg)
+        else:
             print("⚠️ No hay posición Home configurada para este robot.")
             return False
 
-        angulos_robodk_deg = self._niryo_rad_a_robodk(self.home_joints_rad)
-        print("🏠 Moviendo robot a posición Home...")
+        print(f"🏠 Moviendo {self.nombre_robot} a posición Home...")
 
         try:
             if self.modo_simulacion:
@@ -461,29 +599,35 @@ class ModuloControlRobot:
 
 if __name__ == "__main__":
 
-    # 1. Definir MODO de trabajo y solicitar IP si aplica
-    modo_sim_activado = False  # Setear a True para simulación, o False para control real
+    # 1. Definir MODO de trabajo y robot de prueba
+    modo_sim_activado = True   # True = simulación RoboDK | False = control físico (solo Niryo por ahora)
+    tipo_robot_prueba = "Dobot"  # "Niryo" o "Dobot"
     ip_ingresada = IP_ROBOT_DEFECTO
 
     if not modo_sim_activado:
         print("\n--- INICIO DE ENTORNO FÍSICO ---")
-        entrada_ip = input(f"Ingresa la IP del Robot Niryo (presiona ENTER para usar {ip_ingresada}): ").strip()
+        entrada_ip = input(f"Ingresa la IP del Robot {tipo_robot_prueba} (presiona ENTER para usar {ip_ingresada}): ").strip()
         if entrada_ip != "":
             ip_ingresada = entrada_ip
 
     # Inicializa controlador
-    controlador = ModuloControlRobot(modo_simulacion=modo_sim_activado, tipo_robot="Niryo", ip_robot=ip_ingresada)
+    controlador = ModuloControlRobot(
+        modo_simulacion=modo_sim_activado,
+        tipo_robot=tipo_robot_prueba,
+        ip_robot=ip_ingresada,
+    )
 
     try:
         # 2. Coordenadas "Inline" emuladas (provenientes de la salida del VLM JSON y Módulo 3)
-        x_cubo = 217.78
-        y_cubo = 156.54
-        x_bandeja = 150.0
-        y_bandeja = 10.0
+        x_cubo = 200.0
+        y_cubo = 80.0
+        x_bandeja = 200.0
+        y_bandeja = -80.0
         yaw_rotacion = 0
 
         # 3. Ciclo de Ejecución de la Acción
-        print(f"\nEjecutando Tarea (Pick en {x_cubo},{y_cubo} -> Place en {x_bandeja},{y_bandeja})")
+        print(f"\nEjecutando Tarea en {controlador.nombre_robot} "
+              f"(Pick en {x_cubo},{y_cubo} -> Place en {x_bandeja},{y_bandeja})")
 
         exito = controlador.agarrar(x_cubo, y_cubo, yaw_grados=yaw_rotacion)
 

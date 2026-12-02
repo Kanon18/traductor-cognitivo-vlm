@@ -1,54 +1,87 @@
 import copy
 import json
 import re
+import threading
 
 import cv2
 import numpy as np
 
+import calibracion_mesa as _cal
+
 # ==========================================
-# CALIBRACIÓN (homografía planar)
+# ESTADO ACTIVO DE CALIBRACIÓN (recargable en caliente desde el HMI)
 # ==========================================
-# 1. Coordenadas en píxeles (Tu clic visual)
-puntos_imagen = np.array([
-    [786, 234],     # Píxel del Centro FRONTAL de la base
-    [245, 366],    # Píxel del Punto de calibración 1 (Cubo 1)
-    [511, 726],      # Píxel del Punto de calibración 2 (Cubo 2)
-    [831, 282],      # Píxel del Punto de calibración 3 (Cubo 3)
-    [1172, 621],         # Píxel del Punto de calibración 4 (REEMPLAZAR)
-    [586, 432],         # Píxel del Punto de calibración 5 (REEMPLAZAR)
-    [788, 634],         # Píxel del Punto de calibración 6 (REEMPLAZAR)
-    [985, 441],         # Píxel del Punto de calibración 7 (REEMPLAZAR)
-    [1135, 365]          # Píxel del Punto de calibración 8 (REEMPLAZAR)
-], dtype="float32")
+_LOCK = threading.RLock()
 
-# 2. Coordenadas físicas medidas desde el FRENTE
-# Como mediste desde el frente y el píxel es el frente, este es tu origen [0,0]
-puntos_reales_frente = np.array([
-    [0, 0],           # Origen de medición (Frente de la base)
-    [53, -215],       # Medida real al Punto de calibración 1 (Cubo 1)
-    [196, -110],      # Medida real al Punto de calibración 2 (Cubo 2)
-    [20, 18],       # Medida real al Punto de calibración 3 (Cubo 3)
-    [155, 155],           # Medida real al Punto de calibración 4 (REEMPLAZAR)
-    [80, -80],           # Medida real al Punto de calibración 5 (REEMPLAZAR)
-    [160, 0],           # Medida real al Punto de calibración 6 (REEMPLAZAR)
-    [80, 80],           # Medida real al Punto de calibración 7 (REEMPLAZAR)
-    [50, 140]            # Medida real al Punto de calibración 8 (REEMPLAZAR)
-], dtype="float32")
+puntos_imagen = np.empty((0, 2), dtype="float32")
+puntos_reales_frente = np.empty((0, 2), dtype="float32")
+matriz_homografia = np.eye(3, dtype="float64")
+estado = None
 
-# 3. Calcular la Matriz de Homografía (Plano referenciado al frente)
-matriz_homografia, estado = cv2.findHomography(puntos_imagen, puntos_reales_frente)
+# Compatibilidad con accesos directos existentes
+DESFASE_X = 145.0
+DESFASE_Y = 20.0
+DESFASES_ROBOT = {
+    "Niryo": (DESFASE_X, DESFASE_Y),
+    "Dobot": (80.0, 0.0),
+}
+RESOLUCION_CALIBRACION = None
+_META_CALIBRACION = {}
 
-# 4. Desfase para referenciar el resultado al centro del robot (RoboDK)
-# Trasladamos el punto calculado 65 mm hacia adelante para referenciarlo al centro del robot
-DESFASE_X = 65.0 + 50 + 30
-DESFASE_Y = 20
-# Si defines (ANCHO, ALTO) de la cámara con la que tomaste 'puntos_imagen',
-# el Módulo 3 verificará automáticamente que la imagen entrante coincida.
-# IMPORTANTE: en modo físico (estricto=True) una discrepancia lanza ValueError y NO se mueve el robot.
-# Con None la verificación queda desactivada (en modo físico se imprime un aviso).
-# NOTA: tus puntos de calibración llegan hasta u=1075, por lo que parecen tomados en una imagen de
-#       al menos 1280 px de ancho. Fija aquí la resolución real, p. ej. [1280, 960].
-RESOLUCION_CALIBRACION = None  # Ejemplo: [1280, 960] o None para aceptar cualquiera
+
+def recargar_calibracion(ruta: str = _cal.RUTA_CALIBRACION_JSON):
+    """
+    Carga calibracion_modulo3.json (o el respaldo integrado si aún no existe),
+    recalcula la matriz de homografía y actualiza los parámetros en memoria
+    sin reiniciar CommunicationNode ni RoboDK.
+    """
+    global puntos_imagen, puntos_reales_frente, matriz_homografia, estado
+    global DESFASE_X, DESFASE_Y, DESFASES_ROBOT, RESOLUCION_CALIBRACION, _META_CALIBRACION
+
+    with _LOCK:
+        datos = _cal.cargar_datos_calibracion(ruta)
+        diag = _cal.calcular_homografia_y_diagnostico(datos["puntos"])
+        if not diag["ok"]:
+            raise ValueError(f"[MÓDULO 3] Calibración inválida: {diag['error_msg']}")
+
+        puntos_imagen = diag["puntos_imagen"]
+        puntos_reales_frente = diag["puntos_reales_frente"]
+        matriz_homografia = diag["H"]
+        estado = diag["estado"]
+
+        desfases_dict = {}
+        for robot, (dx, dy) in datos["desfases_robot"].items():
+            desfases_dict[robot] = (float(dx), float(dy))
+        DESFASES_ROBOT = desfases_dict
+
+        dx_niryo, dy_niryo = DESFASES_ROBOT.get("Niryo", (145.0, 20.0))
+        DESFASE_X = dx_niryo
+        DESFASE_Y = dy_niryo
+
+        RESOLUCION_CALIBRACION = (
+            list(datos["resolucion_calibracion"]) if datos["resolucion_calibracion"] is not None else None
+        )
+        _META_CALIBRACION = {
+            "origen_archivo": datos.get("origen_archivo", "defecto_integrado"),
+            "actualizado_en": datos.get("actualizado_en"),
+            "n_puntos": len(datos["puntos"]),
+            "error_rms_mm": diag["error_rms_mm"],
+            "error_max_mm": diag["error_max_mm"],
+            "resolucion_calibracion": RESOLUCION_CALIBRACION,
+            "rotacion_grados": datos.get("rotacion_grados", 0),
+            "desfases_robot": copy.deepcopy(datos["desfases_robot"]),
+        }
+        return copy.deepcopy(_META_CALIBRACION)
+
+
+def obtener_resumen_calibracion():
+    """Devuelve metadatos de la calibración activa en memoria (usado por el HMI)."""
+    with _LOCK:
+        return copy.deepcopy(_META_CALIBRACION)
+
+
+# Carga inicial automática al importar el módulo
+recargar_calibracion()
 
 
 # ==========================================
@@ -56,16 +89,20 @@ RESOLUCION_CALIBRACION = None  # Ejemplo: [1280, 960] o None para aceptar cualqu
 # ==========================================
 def pixel_a_frente(u, v):
     """Transforma un píxel [u, v] a mm referenciados al FRENTE de la base."""
+    with _LOCK:
+        H = matriz_homografia
     pixel = np.array([[[u, v]]], dtype="float32")
-    coordenada_fisica_frente = cv2.perspectiveTransform(pixel, matriz_homografia)
+    coordenada_fisica_frente = cv2.perspectiveTransform(pixel, H)
     x_frente, y_frente = coordenada_fisica_frente[0][0]
     return float(x_frente), float(y_frente)
 
 
-def pixel_a_robot(u, v):
+def pixel_a_robot(u, v, tipo_robot="Niryo"):
     """Transforma un píxel [u, v] a mm referenciados al CENTRO del robot (RoboDK)."""
+    with _LOCK:
+        dx, dy = DESFASES_ROBOT.get(tipo_robot, (DESFASE_X, DESFASE_Y))
     x_frente, y_frente = pixel_a_frente(u, v)
-    return x_frente + DESFASE_X, y_frente + DESFASE_Y
+    return x_frente + dx, y_frente + dy
 
 
 # ==========================================
@@ -81,7 +118,7 @@ def _como_dict(json_robot):
     raise TypeError(f"Formato de plan no soportado: {type(json_robot).__name__}")
 
 
-def convertir_plan(json_robot, estricto=False):
+def convertir_plan(json_robot, estricto=False, tipo_robot="Niryo"):
     """
     Recibe el JSON del Módulo 2 y añade las coordenadas en mm (centro del robot)
     calculadas con la homografía sobre la resolución nativa de la imagen:
@@ -90,20 +127,24 @@ def convertir_plan(json_robot, estricto=False):
 
     estricto=True (modo físico): si la resolución de la imagen no coincide con la de la calibración
     se lanza ValueError en lugar de solo imprimir un aviso, para no enviar coordenadas erróneas al robot.
+    tipo_robot: selecciona el desfase (DESFASES_ROBOT) correspondiente al manipulador activo.
     """
     plan = copy.deepcopy(_como_dict(json_robot))
 
+    with _LOCK:
+        res_cal = list(RESOLUCION_CALIBRACION) if RESOLUCION_CALIBRACION is not None else None
+
     res_entrante = plan.get("resolucion_nativa")
-    if RESOLUCION_CALIBRACION is None:
+    if res_cal is None:
         if estricto:
             print(
                 "⚠️ [AVISO MÓDULO 3]: RESOLUCION_CALIBRACION no está definida; no se puede verificar que la "
                 "imagen entrante coincida con la resolución de la calibración."
             )
-    elif res_entrante is not None and list(res_entrante) != list(RESOLUCION_CALIBRACION):
+    elif res_entrante is not None and list(res_entrante) != res_cal:
         mensaje = (
             f"La imagen entrante tiene resolución {res_entrante}, "
-            f"pero la homografía fue calibrada en {RESOLUCION_CALIBRACION}. "
+            f"pero la homografía fue calibrada en {res_cal}. "
             f"Recalibra 'puntos_imagen' si cambiaste de cámara."
         )
         if estricto:
@@ -115,39 +156,6 @@ def convertir_plan(json_robot, estricto=False):
                                    ("destino_uv", "destino_robot_mm")):
             uv = subtarea.get(clave_uv)
             if uv is not None:
-                x, y = pixel_a_robot(uv[0], uv[1])
+                x, y = pixel_a_robot(uv[0], uv[1], tipo_robot=tipo_robot)
                 subtarea[clave_mm] = [round(x, 2), round(y, 2)]
     return plan
-
-
-"""
-# 4. Bucle interactivo para pruebas de píxeles
-while True:
-    entrada = input("Ingresa un píxel [u, v] separado por coma (o 'q' para salir): ")
-    
-    if entrada.strip().lower() == 'q':
-        print("\nSaliendo del verificador de coordenadas del Módulo 3.")
-        sys.exit(0)
-        
-    try:
-        # Extraer y limpiar los valores ingresados por el usuario
-        valores = entrada.split(',')
-        u_ingresado = float(valores[0].strip())
-        v_ingresado = float(valores[1].strip())
-        
-        # Transformar el píxel objetivo (Simulando JSON del VLM)
-        pixel_vlm = np.array([[[u_ingresado, v_ingresado]]], dtype="float32") 
-        coordenada_fisica_frente = cv2.perspectiveTransform(pixel_vlm, matriz_homografia)
-        x_frente, y_frente = coordenada_fisica_frente[0][0]
-
-        # 5. Aplicar el desfase al resultado final para RoboDK
-        x_centro_robot = x_frente + DESFASE_X
-        y_centro_robot = y_frente + DESFASE_Y
-
-        print(f"\n📍 Píxel analizado [u, v]: [{u_ingresado}, {v_ingresado}]")
-        print(f"📏 Distancia desde el FRENTE calculada: [{x_frente:.2f} mm, {y_frente:.2f} mm]")
-        print(f"🤖 Coordenada final para RoboDK (CENTRO): [{x_centro_robot:.2f} mm, {y_centro_robot:.2f} mm]\n")
-        
-    except (ValueError, IndexError):
-        print("\n⚠️ Entrada inválida. Por favor, ingresa dos números separados por coma (ejemplo: 400, 50)\n")
-"""

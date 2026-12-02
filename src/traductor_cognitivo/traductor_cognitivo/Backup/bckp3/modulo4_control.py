@@ -40,6 +40,7 @@ except ImportError:
 IP_ROBOT_DEFECTO = "192.168.0.113"
 PUERTO_NIRYO = 40001            # Puerto TCP que usa pyniryo para hablar con el Niryo ONE
 VELOCIDAD_PCT_DEFECTO = 30      # Velocidad máxima del brazo (%) para las primeras pruebas físicas
+HOME_NIRYO_JOINTS_RAD = [0.010, 0.128, -0.126, 0.072, -1.618, 1.217]  # Posición articular de reposo (Home)
 
 
 # =====================================================================
@@ -91,6 +92,7 @@ class ModuloControlRobot:
         self.robot_fisico = None
         self.gripper = None
         self.frame_referencia = 0
+        self.home_joints_rad = None
         self.pieza_en_pinza = False     # True mientras el gripper sostiene una pieza
         self.motivo_aborto = ""         # "alcance" | "movimiento" | "parada" | "" (último fallo de agarrar/soltar)
         self._pos_actual = None         # Última posición (x, y, z) comandada en coordenadas de RoboDK
@@ -126,8 +128,9 @@ class ModuloControlRobot:
         if self.tipo_robot == "Niryo":
             self.nombre_robot = 'Niryo One'
             self.z_seguro = 250
-            self.z_mesa = 140 #30 #150
+            self.z_mesa = 140  # 30 #150
             self.dof = 6
+            self.home_joints_rad = list(HOME_NIRYO_JOINTS_RAD)
 
         self.robot = self.RDK.Item(self.nombre_robot, robolink.ITEM_TYPE_ROBOT)
         if not self.robot.Valid():
@@ -222,6 +225,15 @@ class ModuloControlRobot:
         """
         signos = [1, -1, -1, 1, -1, 1]
         return [s * a * robomath.pi / 180.0 for s, a in zip(signos, angulos_grados[:6])]
+
+    def _niryo_rad_a_robodk(self, angulos_rad):
+        """
+        Convierte los 6 ángulos articulares en radianes del Niryo ONE físico
+        a grados en la convención de signos de RoboDK.
+        J1(+), J2(-), J3(-), J4(+), J5(-), J6(+)
+        """
+        signos = [1, -1, -1, 1, -1, 1]
+        return [s * r * 180.0 / robomath.pi for s, r in zip(signos, angulos_rad[:6])]
 
     def _pose(self, x, y, z, yaw_grados=0):
         pitch_rad = 180 * robomath.pi / 180
@@ -417,6 +429,35 @@ class ModuloControlRobot:
             return False
         return True
 
+    def ir_a_home(self, detener: Optional[threading.Event] = None):
+        """Mueve el robot a su posición articular de reposo (Home)."""
+        self.motivo_aborto = ""
+        if self._parada(detener):
+            return False
+
+        if not self.home_joints_rad:
+            print("⚠️ No hay posición Home configurada para este robot.")
+            return False
+
+        angulos_robodk_deg = self._niryo_rad_a_robodk(self.home_joints_rad)
+        print("🏠 Moviendo robot a posición Home...")
+
+        try:
+            if self.modo_simulacion:
+                time.sleep(0.1)
+                self.robot.MoveJ(angulos_robodk_deg)
+            else:
+                self.robot.setJoints(angulos_robodk_deg)
+                print(f"  -> [Home físico] Joints (rad): {[round(r, 3) for r in self.home_joints_rad]}")
+                self.robot_fisico.move_joints(self.home_joints_rad)
+        except Exception as e:
+            print(f"❌ Fallo al mover a posición Home: {e}")
+            self.motivo_aborto = "movimiento"
+            return False
+
+        self._pos_actual = None
+        return True
+
 
 if __name__ == "__main__":
 
@@ -447,8 +488,11 @@ if __name__ == "__main__":
         exito = controlador.agarrar(x_cubo, y_cubo, yaw_grados=yaw_rotacion)
 
         if exito:
-            controlador.soltar(x_bandeja, y_bandeja, yaw_grados=yaw_rotacion)
-            print("\nSecuencia de Módulo 4 finalizada correctamente.")
+            if controlador.soltar(x_bandeja, y_bandeja, yaw_grados=yaw_rotacion):
+                controlador.ir_a_home()
+                print("\nSecuencia de Módulo 4 finalizada correctamente.")
+            else:
+                print("\nFallo durante el depósito. Secuencia abortada.")
         else:
             print("\nFallo en el alcance de la coordenada. Secuencia abortada.")
     finally:

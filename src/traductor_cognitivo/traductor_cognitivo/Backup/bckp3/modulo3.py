@@ -40,8 +40,8 @@ matriz_homografia, estado = cv2.findHomography(puntos_imagen, puntos_reales_fren
 
 # 4. Desfase para referenciar el resultado al centro del robot (RoboDK)
 # Trasladamos el punto calculado 65 mm hacia adelante para referenciarlo al centro del robot
-DESFASE_X = 65.0 + 50
-DESFASE_Y = 0.0
+DESFASE_X = 65.0 + 50 + 30
+DESFASE_Y = 20
 # Si defines (ANCHO, ALTO) de la cámara con la que tomaste 'puntos_imagen',
 # el Módulo 3 verificará automáticamente que la imagen entrante coincida.
 # IMPORTANTE: en modo físico (estricto=True) una discrepancia lanza ValueError y NO se mueve el robot.
@@ -120,6 +120,7 @@ def convertir_plan(json_robot, estricto=False):
     return plan
 
 
+"""
 # 4. Bucle interactivo para pruebas de píxeles
 while True:
     entrada = input("Ingresa un píxel [u, v] separado por coma (o 'q' para salir): ")
@@ -149,3 +150,4 @@ while True:
         
     except (ValueError, IndexError):
         print("\n⚠️ Entrada inválida. Por favor, ingresa dos números separados por coma (ejemplo: 400, 50)\n")
+"""

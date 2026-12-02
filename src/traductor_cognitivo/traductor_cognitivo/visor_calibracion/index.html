@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; overflow: hidden;
+    background: #111827; color: #F9FAFB;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .shell {
+    display: flex; flex-direction: column; width: 100%;
+    border: 1px solid #4B5563; border-radius: 8px; overflow: hidden;
+    background: #111827;
+  }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 6px 10px;
+    background: #1F2937; border-bottom: 1px solid #374151;
+    font-size: 12px;
+  }
+  .tb-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .tb-btn {
+    background: #374151; color: #F9FAFB; border: 1px solid #6B7280;
+    border-radius: 5px; padding: 4px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; line-height: 1.2; transition: background 0.12s ease;
+  }
+  .tb-btn:hover { background: #4B5563; }
+  .tb-btn.active {
+    background: #1D4ED8; border-color: #93C5FD; color: #FFFFFF;
+  }
+  .zoom-badge {
+    min-width: 52px; text-align: center; font-variant-numeric: tabular-nums;
+    background: #111827; border: 1px solid #4B5563; border-radius: 5px;
+    padding: 4px 6px; color: #E5E7EB; font-weight: 700;
+  }
+  .hud-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 5px 10px;
+    background: #0F172A; border-bottom: 1px solid #334155;
+    font-size: 12px; font-variant-numeric: tabular-nums;
+    color: #E2E8F0;
+  }
+  .hud-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .hud-coord {
+    color: #FDE047; font-weight: 700;
+  }
+  .hud-mm {
+    color: #7DD3FC; font-weight: 600;
+  }
+  .hud-hint {
+    color: #94A3B8; font-size: 11px;
+  }
+  .viewport {
+    position: relative; width: 100%; background: #0B1120; overflow: hidden;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    cursor: crosshair;
+  }
+  canvas.pan-mode { cursor: grab; }
+  canvas.panning { cursor: grabbing; }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="toolbar">
+    <div class="tb-group">
+      <button class="tb-btn" id="btnZoomOut" title="Alejar zoom (-)">🔍 −</button>
+      <span class="zoom-badge" id="zoomLabel">100%</span>
+      <button class="tb-btn" id="btnZoomIn" title="Acercar zoom (+)">🔍 +</button>
+      <button class="tb-btn" id="btnFit" title="Ajustar imagen completa al visor (0)">⊡ Ajustar</button>
+      <button class="tb-btn" id="btnOneToOne" title="Escala real 1:1 (1 px pantalla = 1 px nativo)">1:1</button>
+    </div>
+    <div class="tb-group">
+      <button class="tb-btn active" id="btnToolClick" title="Clic corto marca/prueba; arrastrar desplaza">📍 Clic / Marcar</button>
+      <button class="tb-btn" id="btnToolPan" title="Bloquea clics para navegar sin marcar por error">✋ Solo navegar</button>
+    </div>
+  </div>
+  <div class="hud-bar">
+    <div class="hud-pill">
+      <span id="hudCursor" class="hud-coord">Mueve el cursor sobre la imagen para ver [U, V]</span>
+      <span id="hudMm" class="hud-mm"></span>
+    </div>
+    <span class="hud-hint" id="hudHint">Rueda: zoom | Arrastrar: mover | Clic: marcar</span>
+  </div>
+  <div class="viewport" id="viewport">
+    <canvas id="canvas"></canvas>
+  </div>
+</div>
+
+<script>
+(function() {
+  // ---- Protocolo oficial Streamlit Component v1 ----
+  function sendToStreamlit(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  function setFrameHeight(h) {
+    sendToStreamlit("streamlit:setFrameHeight", { height: h });
+  }
+  function setComponentValue(val) {
+    sendToStreamlit("streamlit:setComponentValue", { value: val, dataType: "json" });
+  }
+
+  // ---- Elementos DOM ----
+  const shell = document.getElementById("shell");
+  const viewport = document.getElementById("viewport");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const zoomLabel = document.getElementById("zoomLabel");
+  const hudCursor = document.getElementById("hudCursor");
+  const hudMm = document.getElementById("hudMm");
+  const hudHint = document.getElementById("hudHint");
+  const btnZoomOut = document.getElementById("btnZoomOut");
+  const btnZoomIn = document.getElementById("btnZoomIn");
+  const btnFit = document.getElementById("btnFit");
+  const btnOneToOne = document.getElementById("btnOneToOne");
+  const btnToolClick = document.getElementById("btnToolClick");
+  const btnToolPan = document.getElementById("btnToolPan");
+
+  // ---- Estado interno (persiste entre reruns de Streamlit mientras sea la misma imagen) ----
+  let img = new Image();
+  let imgLoaded = false;
+  let lastImgId = null;
+  let imgW = 1, imgH = 1;
+  let viewW = 640, viewH = 520;
+
+  let scale = 1.0;
+  let offsetX = 0.0;
+  let offsetY = 0.0;
+  const MIN_SCALE = 0.15;
+  const MAX_SCALE = 16.0;
+
+  let toolMode = "click"; // "click" | "pan"
+  let isPointerDown = false;
+  let isDragging = false;
+  let dragButton = 0;
+  let downX = 0, downY = 0;
+  let lastDragX = 0, lastDragY = 0;
+  let clickCounter = 0;
+
+  let hoverValid = false;
+  let hoverU = 0, hoverV = 0;
+  let hoverCanvasX = 0, hoverCanvasY = 0;
+
+  let renderArgs = {
+    puntos: [],
+    alertas: [],
+    ejes: null,
+    prueba_uv: null,
+    fila_activa: null,
+    H: null,
+    modo_accion: "marcar",
+    canvas_h: 520
+  };
+
+  function updateCursorClass() {
+    canvas.classList.remove("pan-mode", "panning");
+    if (isDragging) {
+      canvas.classList.add("panning");
+    } else if (toolMode === "pan") {
+      canvas.classList.add("pan-mode");
+    }
+  }
+
+  function setTool(mode) {
+    toolMode = mode;
+    btnToolClick.classList.toggle("active", mode === "click");
+    btnToolPan.classList.toggle("active", mode === "pan");
+    hudHint.textContent = mode === "pan"
+      ? "Modo navegación (clics bloqueados) | Rueda: zoom | Arrastrar: mover"
+      : "Rueda: zoom | Arrastrar: mover | Clic: " + (renderArgs.modo_accion === "probar" ? "probar píxel" : "marcar punto");
+    updateCursorClass();
+  }
+
+  btnToolClick.addEventListener("click", () => setTool("click"));
+  btnToolPan.addEventListener("click", () => setTool("pan"));
+
+  function resizeCanvas() {
+    const h = Math.max(300, Number(renderArgs.canvas_h) || 520);
+    viewport.style.height = h + "px";
+    const rect = viewport.getBoundingClientRect();
+    viewW = Math.max(200, Math.floor(rect.width));
+    viewH = Math.max(200, Math.floor(h));
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const totalH = Math.ceil(shell.getBoundingClientRect().height) + 4;
+    setFrameHeight(totalH);
+  }
+
+  function fitToView() {
+    if (!imgLoaded) return;
+    const pad = 10;
+    const sx = (viewW - pad * 2) / imgW;
+    const sy = (viewH - pad * 2) / imgH;
+    scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(sx, sy)));
+    offsetX = (viewW - imgW * scale) / 2;
+    offsetY = (viewH - imgH * scale) / 2;
+    updateZoomBadge();
+    draw();
+  }
+
+  function zoomAt(factor, cx, cy) {
+    if (!imgLoaded) return;
+    const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor));
+    const uImg = (cx - offsetX) / scale;
+    const vImg = (cy - offsetY) / scale;
+    scale = newScale;
+    offsetX = cx - uImg * scale;
+    offsetY = cy - vImg * scale;
+    updateZoomBadge();
+    draw();
+  }
+
+  function setScaleCentered(targetScale) {
+    if (!imgLoaded) return;
+    const cx = viewW / 2;
+    const cy = viewH / 2;
+    const uImg = (cx - offsetX) / scale;
+    const vImg = (cy - offsetY) / scale;
+    scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale));
+    offsetX = cx - uImg * scale;
+    offsetY = cy - vImg * scale;
+    updateZoomBadge();
+    draw();
+  }
+
+  function updateZoomBadge() {
+    zoomLabel.textContent = Math.round(scale * 100) + "%";
+  }
+
+  btnZoomIn.addEventListener("click", () => zoomAt(1.3, viewW / 2, viewH / 2));
+  btnZoomOut.addEventListener("click", () => zoomAt(1 / 1.3, viewW / 2, viewH / 2));
+  btnFit.addEventListener("click", fitToView);
+  btnOneToOne.addEventListener("click", () => setScaleCentered(1.0));
+
+  function evalHomography(H, u, v) {
+    if (!H || H.length !== 3) return null;
+    const w = H[2][0] * u + H[2][1] * v + H[2][2];
+    if (!isFinite(w) || Math.abs(w) < 1e-12) return null;
+    const x = (H[0][0] * u + H[0][1] * v + H[0][2]) / w;
+    const y = (H[1][0] * u + H[1][1] * v + H[1][2]) / w;
+    if (!isFinite(x) || !isFinite(y)) return null;
+    return [x, y];
+  }
+
+  function imgToCanvas(u, v) {
+    return [offsetX + (u + 0.5) * scale, offsetY + (v + 0.5) * scale];
+  }
+
+  function canvasToImgPixel(cx, cy) {
+    const u = Math.floor((cx - offsetX) / scale);
+    const v = Math.floor((cy - offsetY) / scale);
+    return [u, v];
+  }
+
+  function drawLabel(text, x, y, fg, bg) {
+    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+    const padX = 5, padY = 3;
+    const m = ctx.measureText(text);
+    const tw = m.width;
+    const th = 13;
+    let lx = x;
+    let ly = y;
+    if (lx + tw + padX * 2 > viewW - 4) lx = x - tw - padX * 2 - 14;
+    if (lx < 4) lx = 4;
+    if (ly - th - padY < 4) ly = y + th + 14;
+    if (ly + padY > viewH - 4) ly = viewH - padY - 4;
+
+    ctx.fillStyle = bg || "rgba(15, 23, 42, 0.88)";
+    ctx.fillRect(lx - padX, ly - th - padY + 2, tw + padX * 2, th + padY * 2);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx - padX, ly - th - padY + 2, tw + padX * 2, th + padY * 2);
+    ctx.fillStyle = fg || "#F8FAFC";
+    ctx.fillText(text, lx, ly);
+  }
+
+  function drawArrow(x1, y1, x2, y2, color, label) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const angle = Math.atan2(dy, dx);
+    const head = Math.min(14, Math.max(8, len * 0.18));
+
+    ctx.lineCap = "round";
+    // Contorno blanco para contraste
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Flecha de color
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    drawLabel(label, x2 + 8, y2 - 6, "#FFFFFF", "rgba(15, 23, 42, 0.88)");
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, viewW, viewH);
+    ctx.fillStyle = "#0B1120";
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    if (!imgLoaded) {
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = "14px system-ui, sans-serif";
+      ctx.fillText("Cargando imagen...", 20, 32);
+      return;
+    }
+
+    // 1. Imagen nativa con suavizado desactivado al hacer mucho zoom (píxeles nítidos)
+    ctx.imageSmoothingEnabled = scale < 2.2;
+    ctx.drawImage(img, offsetX, offsetY, imgW * scale, imgH * scale);
+
+    // Borde sutil del fotograma real
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(offsetX, offsetY, imgW * scale, imgH * scale);
+
+    // 2. Ejes proyectados +X / +Y (H^-1)
+    if (renderArgs.ejes) {
+      const o = imgToCanvas(renderArgs.ejes.origen[0], renderArgs.ejes.origen[1]);
+      const ex = imgToCanvas(renderArgs.ejes.eje_x[0], renderArgs.ejes.eje_x[1]);
+      const ey = imgToCanvas(renderArgs.ejes.eje_y[0], renderArgs.ejes.eje_y[1]);
+      drawArrow(o[0], o[1], ex[0], ex[1], "#D55E00", "+X (100mm)");
+      drawArrow(o[0], o[1], ey[0], ey[1], "#009E73", "+Y (100mm)");
+    }
+
+    // 3. Puntos de calibración (paleta Okabe-Ito)
+    const alertasSet = new Set(renderArgs.alertas || []);
+    const filaActiva = renderArgs.fila_activa;
+    const puntos = renderArgs.puntos || [];
+    for (let i = 0; i < puntos.length; i++) {
+      const p = puntos[i];
+      const u = Number(p.u), v = Number(p.v);
+      if (!isFinite(u) || !isFinite(v)) continue;
+      const pt = imgToCanvas(u, v);
+      const x = pt[0], y = pt[1];
+      const esAlerta = alertasSet.has(i);
+      const esActivo = (filaActiva !== null && filaActiva !== undefined && i === filaActiva);
+
+      if (esAlerta) {
+        const r = 8;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r - 2);
+        ctx.lineTo(x + r + 2, y);
+        ctx.lineTo(x, y + r + 2);
+        ctx.lineTo(x - r - 2, y);
+        ctx.closePath();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        ctx.fillStyle = "#D55E00";
+        ctx.fill();
+      } else {
+        const r = 6;
+        if (esActivo) {
+          ctx.beginPath();
+          ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+          ctx.strokeStyle = "#009E73";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = esActivo ? "#009E73" : "#0072B2";
+        ctx.fill();
+      }
+
+      const txt = i + ": [" + Math.round(u) + "," + Math.round(v) + "]" + (esAlerta ? " !" : "");
+      drawLabel(txt, x + 10, y - 8, "#FFFFFF", "rgba(15, 23, 42, 0.86)");
+    }
+
+    // 4. Punto de prueba activo (cruz + cuadrado púrpura)
+    if (renderArgs.prueba_uv && renderArgs.prueba_uv.length === 2) {
+      const pu = Number(renderArgs.prueba_uv[0]);
+      const pv = Number(renderArgs.prueba_uv[1]);
+      if (isFinite(pu) && isFinite(pv)) {
+        const pt = imgToCanvas(pu, pv);
+        const x = pt[0], y = pt[1];
+        const arm = 14;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(x - arm, y); ctx.lineTo(x + arm, y);
+        ctx.moveTo(x, y - arm); ctx.lineTo(x, y + arm);
+        ctx.stroke();
+        ctx.strokeRect(x - 7, y - 7, 14, 14);
+
+        ctx.strokeStyle = "#CC79A7";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - arm, y); ctx.lineTo(x + arm, y);
+        ctx.moveTo(x, y - arm); ctx.lineTo(x, y + arm);
+        ctx.stroke();
+        ctx.strokeRect(x - 7, y - 7, 14, 14);
+
+        drawLabel("PRUEBA [" + Math.round(pu) + "," + Math.round(pv) + "]", x + 16, y + 14, "#FBCFE8", "rgba(15, 23, 42, 0.9)");
+      }
+    }
+
+    // 5. Seguimiento del cursor en vivo (crosshair + cuadro de píxel exacto + tooltip)
+    if (hoverValid) {
+      const cx = hoverCanvasX;
+      const cy = hoverCanvasY;
+
+      // Líneas guía en cruz sobre todo el visor
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, viewH);
+      ctx.moveTo(0, cy); ctx.lineTo(viewW, cy);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.9)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, viewH);
+      ctx.moveTo(0, cy); ctx.lineTo(viewW, cy);
+      ctx.stroke();
+      ctx.restore();
+
+      // Cuando hay zoom >= 2.5x, resalta el contorno exacto del píxel nativo [u, v]
+      if (scale >= 2.5) {
+        const pxX = offsetX + hoverU * scale;
+        const pxY = offsetY + hoverV * scale;
+        ctx.strokeStyle = "#FDE047";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(pxX, pxY, scale, scale);
+      }
+
+      // Tooltip flotante junto al cursor
+      const mm = evalHomography(renderArgs.H, hoverU, hoverV);
+      const txtHover = "[" + hoverU + ", " + hoverV + "]" +
+        (mm ? " | (" + mm[0].toFixed(1) + ", " + mm[1].toFixed(1) + " mm)" : "");
+      drawLabel(txtHover, cx + 14, cy - 12, "#FDE047", "rgba(15, 23, 42, 0.94)");
+    }
+  }
+
+  function updateHoverFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    hoverCanvasX = mx;
+    hoverCanvasY = my;
+
+    if (!imgLoaded) {
+      hoverValid = false;
+      return;
+    }
+    const uv = canvasToImgPixel(mx, my);
+    const u = uv[0], v = uv[1];
+    if (u >= 0 && u < imgW && v >= 0 && v < imgH) {
+      hoverValid = true;
+      hoverU = u;
+      hoverV = v;
+      hudCursor.textContent = "Cursor nativo: U = " + u + " px, V = " + v + " px";
+      const mm = evalHomography(renderArgs.H, u, v);
+      hudMm.textContent = mm
+        ? "| Frente [0,0]: X = " + mm[0].toFixed(1) + " mm, Y = " + mm[1].toFixed(1) + " mm"
+        : "";
+    } else {
+      hoverValid = false;
+      hudCursor.textContent = "Cursor fuera de la imagen (" + imgW + "×" + imgH + " px)";
+      hudMm.textContent = "";
+    }
+  }
+
+  // ---- Eventos de ratón ----
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+    zoomAt(factor, mx, my);
+    updateHoverFromEvent(e);
+    draw();
+  }, { passive: false });
+
+  canvas.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    isPointerDown = true;
+    isDragging = false;
+    dragButton = e.button;
+    const rect = canvas.getBoundingClientRect();
+    downX = lastDragX = e.clientX - rect.left;
+    downY = lastDragY = e.clientY - rect.top;
+    if (toolMode === "pan" || dragButton === 1 || dragButton === 2) {
+      isDragging = true;
+      updateCursorClass();
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (isPointerDown) {
+      const dist = Math.hypot(mx - downX, my - downY);
+      if (!isDragging && dist >= 5) {
+        isDragging = true;
+        updateCursorClass();
+      }
+      if (isDragging) {
+        offsetX += (mx - lastDragX);
+        offsetY += (my - lastDragY);
+        lastDragX = mx;
+        lastDragY = my;
+        updateHoverFromEvent(e);
+        draw();
+        return;
+      }
+    }
+
+    if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
+      updateHoverFromEvent(e);
+      draw();
+    }
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (!isPointerDown) return;
+    const wasDragging = isDragging;
+    const btn = dragButton;
+    isPointerDown = false;
+    isDragging = false;
+    updateCursorClass();
+
+    if (!wasDragging && btn === 0 && toolMode === "click" && imgLoaded) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const uv = canvasToImgPixel(mx, my);
+      const u = uv[0], v = uv[1];
+      if (u >= 0 && u < imgW && v >= 0 && v < imgH) {
+        clickCounter += 1;
+        setComponentValue({
+          u: u,
+          v: v,
+          click_id: Date.now() + "_" + clickCounter
+        });
+      }
+    }
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    if (!isPointerDown) {
+      hoverValid = false;
+      hudCursor.textContent = "Mueve el cursor sobre la imagen para ver [U, V]";
+      hudMm.textContent = "";
+      draw();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    resizeCanvas();
+    draw();
+  });
+
+  // ---- Recepción de props desde Python (Streamlit) ----
+  window.addEventListener("message", (event) => {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    const args = event.data.args || {};
+    const prevH = renderArgs.canvas_h;
+    renderArgs = Object.assign(renderArgs, args);
+
+    if (prevH !== renderArgs.canvas_h || canvas.width === 0) {
+      resizeCanvas();
+    }
+
+    setTool(toolMode); // actualiza texto de ayuda según modo_accion
+
+    const newImgId = args.img_id || null;
+    if (args.img_uri && newImgId !== lastImgId) {
+      lastImgId = newImgId;
+      imgLoaded = false;
+      const nuevaImg = new Image();
+      nuevaImg.onload = () => {
+        img = nuevaImg;
+        imgW = Number(args.img_w) || nuevaImg.naturalWidth;
+        imgH = Number(args.img_h) || nuevaImg.naturalHeight;
+        imgLoaded = true;
+        resizeCanvas();
+        fitToView();
+      };
+      nuevaImg.src = args.img_uri;
+    } else {
+      draw();
+      const totalH = Math.ceil(shell.getBoundingClientRect().height) + 4;
+      setFrameHeight(totalH);
+    }
+  });
+
+  // Inicialización del componente
+  resizeCanvas();
+  sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+})();
+</script>
+</body>
+</html>

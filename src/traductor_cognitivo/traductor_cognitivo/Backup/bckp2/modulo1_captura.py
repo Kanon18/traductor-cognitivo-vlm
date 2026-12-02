@@ -13,7 +13,7 @@ Modelo_Whisper = "base" # tiny, base, small, (medium, large, turbo => requieren 
 
 # Rutas para el modo test
 RUTA_TEST_AUDIO = "tests/Modulo1/test1/orden.wav"
-RUTA_TEST_IMAGEN = "Images/foto_capturada_2.jpg"
+RUTA_TEST_IMAGEN = "Images/MesaTrabajo1.jpeg" #"Images/foto_capturada_2.jpg"
 
 class CapturaMultimodal:
     def __init__(self, modo_camara):

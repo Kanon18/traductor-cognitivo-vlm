@@ -30,10 +30,14 @@ matriz_homografia, estado = cv2.findHomography(puntos_imagen, puntos_reales_fren
 
 # 4. Desfase para referenciar el resultado al centro del robot (RoboDK)
 # Trasladamos el punto calculado 65 mm hacia adelante para referenciarlo al centro del robot
-DESFASE_X = 65.0
+DESFASE_X = 65.0 + 50 + 10
 DESFASE_Y = 0.0
 # Si defines (ANCHO, ALTO) de la cámara con la que tomaste 'puntos_imagen',
 # el Módulo 3 verificará automáticamente que la imagen entrante coincida.
+# IMPORTANTE: en modo físico (estricto=True) una discrepancia lanza ValueError y NO se mueve el robot.
+# Con None la verificación queda desactivada (en modo físico se imprime un aviso).
+# NOTA: tus puntos de calibración llegan hasta u=1075, por lo que parecen tomados en una imagen de
+#       al menos 1280 px de ancho. Fija aquí la resolución real, p. ej. [1280, 960].
 RESOLUCION_CALIBRACION = None  # Ejemplo: [1280, 960] o None para aceptar cualquiera
 
 
@@ -67,23 +71,34 @@ def _como_dict(json_robot):
     raise TypeError(f"Formato de plan no soportado: {type(json_robot).__name__}")
 
 
-def convertir_plan(json_robot):
+def convertir_plan(json_robot, estricto=False):
     """
     Recibe el JSON del Módulo 2 y añade las coordenadas en mm (centro del robot)
     calculadas con la homografía sobre la resolución nativa de la imagen:
         origen_uv  -> origen_robot_mm
         destino_uv -> destino_robot_mm
+
+    estricto=True (modo físico): si la resolución de la imagen no coincide con la de la calibración
+    se lanza ValueError en lugar de solo imprimir un aviso, para no enviar coordenadas erróneas al robot.
     """
     plan = copy.deepcopy(_como_dict(json_robot))
 
     res_entrante = plan.get("resolucion_nativa")
-    if RESOLUCION_CALIBRACION is not None and res_entrante is not None:
-        if list(res_entrante) != list(RESOLUCION_CALIBRACION):
+    if RESOLUCION_CALIBRACION is None:
+        if estricto:
             print(
-                f"⚠️ [AVISO MÓDULO 3]: La imagen entrante tiene resolución {res_entrante}, "
-                f"pero la homografía fue calibrada en {RESOLUCION_CALIBRACION}. "
-                f"Recalibra 'puntos_imagen' si cambiaste de cámara."
+                "⚠️ [AVISO MÓDULO 3]: RESOLUCION_CALIBRACION no está definida; no se puede verificar que la "
+                "imagen entrante coincida con la resolución de la calibración."
             )
+    elif res_entrante is not None and list(res_entrante) != list(RESOLUCION_CALIBRACION):
+        mensaje = (
+            f"La imagen entrante tiene resolución {res_entrante}, "
+            f"pero la homografía fue calibrada en {RESOLUCION_CALIBRACION}. "
+            f"Recalibra 'puntos_imagen' si cambiaste de cámara."
+        )
+        if estricto:
+            raise ValueError(f"[MÓDULO 3] {mensaje}")
+        print(f"⚠️ [AVISO MÓDULO 3]: {mensaje}")
 
     for subtarea in plan.get("plan_subtareas", []):
         for clave_uv, clave_mm in (("origen_uv", "origen_robot_mm"),

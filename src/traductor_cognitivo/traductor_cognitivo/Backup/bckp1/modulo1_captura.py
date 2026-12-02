@@ -81,7 +81,7 @@ class CapturaMultimodal:
         segmentos, _ = self.modelo_voz.transcribe(archivo_audio, beam_size=5, language="es")
         #return "".join(segmento.text + " " for segmento in segmentos).strip()
         #print("Orden transcrita: Intercambia de posición el cubo amarillo ubicado en la parte superior con el cubo rojo ubicado en la parte central, usando un punto medio como pivote")
-        return "Intercambia de posición el cubo amarillo ubicado en la parte superior con el cubo rojo ubicado en la parte central, usando un punto medio como pivote"
+        return "Intercambia el cubo rojo ubicado en la parte superior, con el cubo azul ubicado en la parte derecha, usando un punto medio como pivote"
 
 """
 # --- PRUEBA DEL MÓDULO ---

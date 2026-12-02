@@ -249,16 +249,24 @@ class CommunicationNode:
         self.metricas["inferencia_vlm_s"] = round(t_inf, 3)
         self.metricas["red_s"] = round(round_trip - t_inf, 3)
 
-        if cuerpo.get("status") != "success" or not cuerpo.get("json_robot"):
-            raise ValueError(f"Módulo 2 devolvió un JSON inválido. Raw: {cuerpo.get('raw')}")
+        status = cuerpo.get("status")
+        if status == "orden_rechazada":
+            plan_err = cuerpo.get("json_robot") or {}
+            motivo = plan_err.get("motivo_error") or "El VLM rechazó la orden."
+            raise ValueError(f"Orden rechazada por el Módulo 2: {motivo}")
+        if status == "plan_invalido":
+            errores = " | ".join(cuerpo.get("errores") or ["Error de validación desconocido"])
+            raise ValueError(f"Plan rechazado por el planificador del Módulo 2: {errores}")
+        if status != "success" or not cuerpo.get("json_robot"):
+            detalle = " (salida truncada por límite de tokens)" if cuerpo.get("truncado") else ""
+            raise ValueError(f"Módulo 2 devolvió un JSON inválido{detalle}. Raw: {cuerpo.get('raw')}")
 
         plan_uv = cuerpo["json_robot"]
-        # Adjuntamos la resolución nativa verificada para que el Módulo 3 la audite
         if "resolucion_nativa" not in plan_uv:
             plan_uv["resolucion_nativa"] = datos["resolucion_nativa"]
 
         return self._crear_sobre(sobre_m1_m2.id_transaccion, MODULO_2, MODULO_3, TIPO_PLAN_UV, plan_uv)
-
+    
     # -----------------------------------------------------------------
     # ETAPA 3: COMUNICACIÓN MÓDULO 2 -> MÓDULO 3 (HOMOGRAFÍA LOCAL)
     # -----------------------------------------------------------------
@@ -341,7 +349,7 @@ class CommunicationNode:
             for st in subtareas:
                 paso = st.get("paso", 1)
                 accion = st.get("accion", "pick_and_place")
-                objeto = st.get("objeto", "objeto")
+                objeto = st.get("etiqueta") or st.get("objeto", "objeto")
                 orig_x, orig_y = st["origen_robot_mm"]
                 dest_x, dest_y = st["destino_robot_mm"]
                 yaw = float(st.get("angulo_yaw_grados", 0.0))
@@ -370,6 +378,8 @@ class CommunicationNode:
                     elif self.mod4.pieza_en_pinza:
                         print("   ⚠️ La pieza queda sujeta en la pinza. Revisa el robot manualmente.")
                     return self._abortar_paso(paso, "destino", motivo)
+                if not self.mod4.ir_a_home(detener=detener):
+                    return self._abortar_paso("Home", "retorno a Home", self.mod4.motivo_aborto)
         finally:
             self.metricas["robot_s"] = round(time.perf_counter() - t0, 3)
 

@@ -8,12 +8,13 @@ import time
 # ==========================================
 # CONFIGURACIÓN GLOBAL
 # ==========================================
-MODO_CAMARA = "test" # "usb", "ip", o "test"
+MODO_CAMARA = "test"    # "usb", "ip", o "test"
 Modelo_Whisper = "base" # tiny, base, small, (medium, large, turbo => requieren GPU dedicada)
 
 # Rutas para el modo test
 RUTA_TEST_AUDIO = "tests/Modulo1/test1/orden.wav"
-RUTA_TEST_IMAGEN = "Images/MesaTrabajo1.jpeg" #"Images/foto_capturada_2.jpg"
+RUTA_TEST_IMAGEN = "Images/MesaTrabajo1.jpeg"  # "Images/foto_capturada_2.jpg"
+
 
 class CapturaMultimodal:
     def __init__(self, modo_camara):
@@ -63,12 +64,10 @@ class CapturaMultimodal:
             return None
 
     def grabar_audio(self, duracion=10, fs=44100, nombre_archivo="orden.wav"):
-        
-        #"""
         if self.modo_camara == "test":
             print(f"Modo Test: Usando audio estático '{RUTA_TEST_AUDIO}'")
             return RUTA_TEST_AUDIO
-        #"""
+
         print(f"\n🎤 Habla ahora... (Grabando {duracion} segundos)")
         grabacion = sd.rec(int(duracion * fs), samplerate=fs, channels=1)
         sd.wait()
@@ -79,36 +78,12 @@ class CapturaMultimodal:
     def transcribir_voz(self, archivo_audio):
         print("Transcribiendo orden...")
         segmentos, _ = self.modelo_voz.transcribe(archivo_audio, beam_size=5, language="es")
-        #return "".join(segmento.text + " " for segmento in segmentos).strip()
-        #print("Orden transcrita: Intercambia de posición el cubo amarillo ubicado en la parte superior con el cubo rojo ubicado en la parte central, usando un punto medio como pivote")
-        return "Intercambia el cubo rojo ubicado en la parte inferior, con el cubo azul ubicado en la parte derecha, usando un punto medio como pivote"
+        return "".join(segmento.text + " " for segmento in segmentos).strip()
 
-"""
-# --- PRUEBA DEL MÓDULO ---
-if __name__ == "__main__":
-    modulo = CapturaMultimodal(MODO_CAMARA)
-    
-    while True:
-        opcion = input("\nPresiona ENTER para procesar (o escribe 'q' para salir): ")
-        if opcion.lower() == 'q':
-            break
-            
-        # 1. Grabación / Carga
-        archivo_wav = modulo.grabar_audio(duracion=10)  # Duración de 10 segundos
-        archivo_img = modulo.capturar_foto()
-        
-        # 2. Procesamiento y Cronometría
-        if archivo_img and archivo_wav:
-            inicio = time.perf_counter()
-            instruccion = modulo.transcribir_voz(archivo_wav)
-            fin = time.perf_counter()
-            
-            tiempo_ejecucion = fin - inicio
-            
-            print("\n" + "="*50)
-            print(" RESUMEN DEL MÓDULO 1 ")
-            print(f" Imagen procesada: {archivo_img}")
-            print(f" Orden transcrita: '{instruccion}'")
-            print(f" Latencia Whisper: {tiempo_ejecucion:.4f} segundos")
-            print("="*50)
-"""
+    def preparar_orden_manual(self, texto_orden: str) -> str:
+        """Valida y normaliza una orden ingresada manualmente por texto (omite micrófono y Whisper)."""
+        instruccion = (texto_orden or "").strip()
+        if not instruccion:
+            raise ValueError("La orden manual está vacía. Ingresa una instrucción válida.")
+        print(f"⌨️ Orden ingresada manualmente: '{instruccion}'")
+        return instruccion
