@@ -1,0 +1,4 @@
+modelo_vlm,n_total,n_positivas,json_valido_pct,plan_sin_colision_pct,anclaje_visual_pct,t_inf_prom_s,vram_base_gb,vram_pico_max_gb,tokens_prom
+InternVL3.5-4B,30,28,100.0,96.43,71.43,18.22,8.82,10.38,104.3
+Qwen2.5-VL-3B,30,28,100.0,89.29,7.14,11.85,6.99,8.41,99.7
+Qwen3-VL-4B,30,28,100.0,100.0,100.0,36.29,8.27,9.13,93.2

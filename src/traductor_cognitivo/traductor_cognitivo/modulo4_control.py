@@ -191,7 +191,7 @@ class ModuloControlRobot:
         if self.tipo_robot == "Niryo":
             self.nombre_robot = NOMBRES_ROBOT_ROBODK["Niryo"]
             self.z_seguro = 250
-            self.z_mesa = 140  # 30 #150
+            self.z_mesa = 30 #140 #150
             self.dof = 6
             self.pitch_deg = 180.0
             self.home_joints_rad = list(HOME_NIRYO_JOINTS_RAD)
@@ -205,7 +205,7 @@ class ModuloControlRobot:
                 )
             self.nombre_robot = NOMBRES_ROBOT_ROBODK["Dobot"]
             self.z_seguro = 120   # Altura segura sobre los cubos (mm); en reposo [0,0,0,0] el TCP está en Z=190 mm
-            self.z_mesa = 25      # Altura de agarre sobre la mesa (mm, ajustar según altura del cubo en la estación)
+            self.z_mesa = 30      # Altura de agarre sobre la mesa (mm, ajustar según altura del cubo en la estación)
             self.dof = 4
             self.pitch_deg = 180.0  # Coincide con Rot[180, 0, -180] en RoboDK (TCP apuntando verticalmente hacia abajo)
             self.home_joints_rad = None

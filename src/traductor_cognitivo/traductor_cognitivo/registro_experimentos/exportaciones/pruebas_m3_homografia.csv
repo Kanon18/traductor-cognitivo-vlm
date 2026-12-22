@@ -1,0 +1,10 @@
+id_registro,timestamp,lote_calibracion,origen_archivo,tipo_punto,nro_punto,referencia,u_px,v_px,x_medido_mm,y_medido_mm,x_calc_mm,y_calc_mm,error_mm,alerta_5mm,rms_global_mm,max_global_mm,desfase_niryo,desfase_dobot
+1,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,0,Centro frontal,786.0,234.0,0.0,0.0,-0.31,-0.09,0.32,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+2,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,1,Punto 1,245.0,366.0,53.0,-215.0,53.66,-214.68,0.73,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+3,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,2,Punto 2,511.0,726.0,196.0,-110.0,196.44,-110.36,0.57,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+4,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,3,Punto 3,831.0,282.0,20.0,18.0,18.68,17.86,1.32,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+5,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,4,Punto 4,1172.0,621.0,155.0,155.0,153.99,155.21,1.03,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+6,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,5,Punto 5,586.0,432.0,80.0,-80.0,79.09,-80.05,0.91,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+7,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,6,Punto 6,788.0,634.0,160.0,0.0,159.51,0.32,0.58,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+8,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,7,Punto 7,985.0,441.0,80.0,80.0,81.88,79.61,1.92,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"
+9,2026-12-17 16:04:09,CAL_20261217_160409,calibracion_modulo3.json,calibracion,8,Punto 8,1135.0,365.0,50.0,140.0,51.05,140.18,1.07,0,1.04,1.92,"[135.0, 15.0]","[115.0, 0.0]"

@@ -1,0 +1,4 @@
+modelo_whisper,n_ordenes_unicas,n_ejecuciones_totales,wer_prom_pct,wer_std_pct,exactitud_prom_pct,exactitud_std_pct,latencia_prom_s,latencia_std_s,latencia_max_s,cold_start_s,ram_prom_mb,cpu_prom_pct,cumple_kpi1
+tiny,30,90,4.48,10.01,95.52,10.01,0.444,0.03,0.504,1.072,282.4,66.1,SI
+base,30,90,1.06,2.73,98.94,2.73,0.756,0.051,0.874,0.716,460.1,64.2,SI
+small,30,90,0.49,1.86,99.51,1.86,2.242,0.104,2.486,1.275,1023.6,60.9,NO

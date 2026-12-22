@@ -8,7 +8,20 @@ build/
 install/
 log/
 
-# Logs y archivos temporales en la raíz
+# Carpetas locales de desarrollo / respaldo (no subir a GitHub)
+src/traductor_cognitivo/traductor_cognitivo/Backup/
+src/traductor_cognitivo/traductor_cognitivo/CalibracionModulo3/
+src/traductor_cognitivo/traductor_cognitivo/tests/
+
+# Archivos temporales y respaldos generados en ejecución
 RoboDK.debug.txt
-/orden.wav
-/foto_capturada_*.jpg
+orden.wav
+foto_capturada_*.jpg
+*.bak.json
+
+# Datos pesados o regenerables de registro_experimentos/
+# (Sí se suben catalogo_pruebas.csv y exportaciones/*.csv)
+src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/audios/
+src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/evidencias_rutas/
+src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/planes_json/
+src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/*.db

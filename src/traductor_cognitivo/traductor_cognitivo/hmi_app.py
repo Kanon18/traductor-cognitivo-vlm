@@ -1131,7 +1131,7 @@ def panel_calibracion(url_ip_cam_sidebar: str):
     with col_ctrl:
         st.markdown("#### 2. Panel de Calibración (scroll independiente)")
 
-        with _contenedor_scroll(alto_px=575, border=True):
+        with _contenedor_scroll(alto_px=725, border=True):
             tab_pts, tab_prueba = st.tabs(["📋 Puntos y Diagnóstico", "🎯 Comprobación y Desfases"])
 
             # --- TAB 1: TABLA DE PUNTOS + DIAGNÓSTICO ---

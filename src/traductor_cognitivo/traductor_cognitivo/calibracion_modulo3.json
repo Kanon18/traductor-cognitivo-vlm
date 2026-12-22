@@ -1,0 +1,81 @@
+{
+  "version": "1.0",
+  "actualizado_en": "2026-12-07 19:38:35",
+  "resolucion_calibracion": null,
+  "rotacion_grados": 0,
+  "desfases_robot": {
+    "Niryo": [
+      135.0,
+      15.0
+    ],
+    "Dobot": [
+      115.0,
+      0.0
+    ]
+  },
+  "puntos": [
+    {
+      "referencia": "Centro frontal",
+      "u": 786.0,
+      "v": 234.0,
+      "x_frente": 0.0,
+      "y_frente": 0.0
+    },
+    {
+      "referencia": "Punto 1",
+      "u": 245.0,
+      "v": 366.0,
+      "x_frente": 53.0,
+      "y_frente": -215.0
+    },
+    {
+      "referencia": "Punto 2",
+      "u": 511.0,
+      "v": 726.0,
+      "x_frente": 196.0,
+      "y_frente": -110.0
+    },
+    {
+      "referencia": "Punto 3",
+      "u": 831.0,
+      "v": 282.0,
+      "x_frente": 20.0,
+      "y_frente": 18.0
+    },
+    {
+      "referencia": "Punto 4",
+      "u": 1172.0,
+      "v": 621.0,
+      "x_frente": 155.0,
+      "y_frente": 155.0
+    },
+    {
+      "referencia": "Punto 5",
+      "u": 586.0,
+      "v": 432.0,
+      "x_frente": 80.0,
+      "y_frente": -80.0
+    },
+    {
+      "referencia": "Punto 6",
+      "u": 788.0,
+      "v": 634.0,
+      "x_frente": 160.0,
+      "y_frente": 0.0
+    },
+    {
+      "referencia": "Punto 7",
+      "u": 985.0,
+      "v": 441.0,
+      "x_frente": 80.0,
+      "y_frente": 80.0
+    },
+    {
+      "referencia": "Punto 8",
+      "u": 1135.0,
+      "v": 365.0,
+      "x_frente": 50.0,
+      "y_frente": 140.0
+    }
+  ]
+}
