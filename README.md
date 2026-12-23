@@ -12,17 +12,6 @@ El proyecto desacopla la percepción semántica de la cinemática del robot: un 
 
 Ningún módulo funcional se comunica directamente con otro. Toda transferencia de datos pasa por el nodo orquestador (`communicationNode.py`, patrón *Mediador*) dentro de sobres tipados (`SobreComunicacion` con UUID v4) validados contra una tabla estricta de rutas permitidas (`RUTAS_PERMITIDAS`).
 
-```mermaid
-flowchart LR
-    U[Voz / Texto + Imagen RGB] --> M1[Módulo 1<br/>Captura Local<br/>Faster-Whisper + OpenCV]
-    M1 -->|Paquete Multimodal| ORQ((CommunicationNode<br/>Orquestador))
-    HMI[HMI Streamlit<br/>Operación y Calibración] <--> ORQ
-    ORQ -->|HTTP POST /inferir<br/>VPN Tailscale| M2[Módulo 2 - Colab GPU<br/>Qwen3-VL-4B +<br/>Planificador v1.1]
-    M2 -->|JSON Universal u,v| ORQ
-    ORQ -->|Plan en píxeles| M3[Módulo 3<br/>Homografía Planar<br/>OpenCV DLT]
-    M3 -->|Plan métrico X,Y mm| ORQ
-    ORQ -->|Validación SolveIK +<br/>MoveJ / MoveL| M4[Módulo 4<br/>RoboDK / PyNiryo<br/>Niryo 6GDL · Dobot 4GDL]
-```
 
 <p align="center">
   <img src="docs/img/arquitectura_general.jpeg" alt="Arquitectura modular general del sistema" width="100%">
