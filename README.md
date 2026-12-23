@@ -24,7 +24,9 @@ flowchart LR
     ORQ -->|Validación SolveIK +<br/>MoveJ / MoveL| M4[Módulo 4<br/>RoboDK / PyNiryo<br/>Niryo 6GDL · Dobot 4GDL]
 ```
 
-![Arquitectura modular general del sistema](docs/img/arquitectura_general.png)
+<p align="center">
+  <img src="docs/img/arquitectura_general.png" alt="Arquitectura modular general del sistema" width="100%">
+</p>
 
 
 ### Contrato de datos entre etapas
@@ -67,9 +69,17 @@ flowchart LR
 * **HMI en Streamlit** con dos vistas: **Operación** (selección de cámara, voz/texto, robot, modo ensayo sin movimiento, métricas de latencia e historial de alarmas con reconocimiento) y **Calibración** (visor interactivo en HTML5 Canvas con zoom/pan, lectura en vivo `[u, v] → [X, Y]`, diagnóstico RMS y aplicación en caliente).
 * Incluye un **botón de paro cooperativo por software** (detiene la secuencia antes de la siguiente primitiva; *no sustituye un paro de emergencia físico ISO 13850*).
 
-![Interfaz HMI — Vista de Operación](docs/img/hmi_operacion.png)
+<p align="center">
+  <img src="docs/img/hmi_operacion.png" alt="Interfaz HMI — Vista de Operación" width="100%">
+  <br>
+  <em>Vista de Operación de la HMI en Streamlit.</em>
+</p>
 
-![Interfaz HMI — Vista de Calibración Interactiva](docs/img/hmi_calibracion.png)
+<p align="center">
+  <img src="docs/img/hmi_calibracion.png" alt="Interfaz HMI — Vista de Calibración Interactiva" width="100%">
+  <br>
+  <em>Vista de Calibración Interactiva con homografía planar.</em>
+</p>
 
 ---
 
@@ -115,7 +125,7 @@ traductor-cognitivo-vlm/
 Antes de instalar el entorno local, asegúrate de contar con:
 
 * **Python 3.10 – 3.12** (probado en Python 3.12 en Ubuntu 24.04).
-* **Cuenta de Google Colab** con acceso a GPU (funciona desde **Tesla T4** gratuita/Pro de 15 GB hasta **L4** o **A100**).
+* **Cuenta de Google Colab** ([colab.com](https://colab.research.google.com)) con acceso a GPU (funciona desde **Tesla T4** gratuita/Pro de 15 GB hasta **L4** o **A100**).
 * **Cuenta gratuita de Tailscale** ([tailscale.com](https://tailscale.com)) para enlazar tu PC local con el servidor en Google Colab mediante VPN privada.
 * **RoboDK** instalado localmente ([robodk.com](https://robodk.com) — la edición gratuita *Free/Limited* es suficiente para la simulación).
 * **Hardware opcional:** micrófono (para entrada por voz), cámara USB o celular con app IP Webcam (para captura en vivo) y robot físico **Niryo ONE** en la misma red local.
@@ -127,7 +137,7 @@ Antes de instalar el entorno local, asegúrate de contar con:
 ### Paso 1: Clonar el repositorio (Ubuntu y Windows)
 
 ```bash
-git clone [https://github.com/Kanon18/traductor-cognitivo-vlm.git](https://github.com/Kanon18/traductor-cognitivo-vlm.git)
+git clone https://github.com/Kanon18/traductor-cognitivo-vlm.git
 cd traductor-cognitivo-vlm
 ```
 
@@ -143,7 +153,7 @@ cd traductor-cognitivo-vlm
    ```
 2. Instala y conecta **Tailscale** en tu PC:
    ```bash
-   curl -fsSL [https://tailscale.com/install.sh](https://tailscale.com/install.sh) | sh
+   curl -fsSL https://tailscale.com | sh
    sudo tailscale up
    ```
 3. Crea el entorno virtual e instala las librerías Python:
@@ -192,7 +202,7 @@ cd traductor-cognitivo-vlm
    * Espera a que la **Celda 10** muestre `✅ Servidor FastAPI activo`.
 4. **Verificar conexión desde tu PC local:**
    ```bash
-   curl [http://100.](http://100.)x.y.z:8000/health
+   curl http://100.x.y.z:8000/health
    ```
    Debe responder un JSON con `"status": "ok"`, `"modelo": "Qwen/Qwen3-VL-4B-Instruct"` y `"precision": "bfloat16"`.
 
@@ -237,7 +247,7 @@ Para maximizar la precisión del anclaje visual, usa una estructura imperativa e
 ### Modo consola directa (Opcional, sin HMI)
 Desde `src/traductor_cognitivo/traductor_cognitivo/` con el `venv` activo:
 ```bash
-python communicationNode.py --robot Niryo --camara test --url-colab "[http://100.](http://100.)x.y.z:8000" --orden "Mueve el cubo verde hacia el centro"
+python communicationNode.py --robot Niryo --camara test --url-colab "http://100.x.y.z:8000" --orden "Mueve el cubo verde hacia el centro"
 ```
 *(Agrega `--ensayo` para comprobar cinemática inversa sin mover el manipulador).*
 
@@ -254,9 +264,17 @@ El sistema fue evaluado bajo un protocolo modular encadenado sobre **5 escenario
 | **KPI 3 (Homografía)** | OpenCV DLT (9 puntos, 1600×1200) | **1,04 mm** error RMS (máx. 1,92 mm) · **2,02 mm** RMS fuera de muestra (*Hold-out*) |
 | **KPI 4 (Simulación)** | RoboDK (`SolveIK` + animación) | **Niryo ONE (6 GDL):** **96,67 %** éxito (0 colisiones) · **Dobot (4 GDL):** **30,00 %** (límite de envolvente en `Z_mesa`, 0 colisiones) |
 
-![Comparativa de modelos VLM en Tesla T4 (KPI 2)](docs/img/comparativa_vlm_kpi2.png)
+<p align="center">
+  <img src="docs/img/comparativa_vlm_kpi2.png" alt="Comparativa de modelos VLM en Tesla T4 (KPI 2)" width="100%">
+  <br>
+  <em>Comparativa de desempeño de los modelos VLM (KPI 2).</em>
+</p>
 
-![Tasa de éxito multiplataforma y latencias en RoboDK (KPI 4)](docs/img/resultados_robodk_kpi4.png)
+<p align="center">
+  <img src="docs/img/resultados_robodk_kpi4.png" alt="Tasa de éxito multiplataforma y latencias en RoboDK (KPI 4)" width="100%">
+  <br>
+  <em>Tasa de éxito multiplataforma y desglose de latencias en RoboDK (KPI 4).</em>
+</p>
 
 ### Reproducir el benchmark con `registrador_experimentos.py`
 Si deseas volver a correr las pruebas (puedes instalar las dependencias opcionales comentadas en `requirements.txt`, especialmente `psutil`), sitúate en `src/traductor_cognitivo/traductor_cognitivo/` con el `venv` activo:
@@ -266,7 +284,7 @@ Si deseas volver a correr las pruebas (puedes instalar las dependencias opcional
 python registrador_experimentos.py --importar-catalogo
 
 # 2. Evaluar Módulo 2 sin necesidad de audios (usando las órdenes de referencia del catálogo)
-python registrador_experimentos.py --eval-m2 --url-colab "[http://100.](http://100.)x.y.z:8000" --modelo-vlm "Qwen3-VL-4B" --usar-referencia
+python registrador_experimentos.py --eval-m2 --url-colab "http://100.x.y.z:8000" --modelo-vlm "Qwen3-VL-4B" --usar-referencia
 
 # 3. Auditar la homografía del Módulo 3
 python registrador_experimentos.py --eval-m3
