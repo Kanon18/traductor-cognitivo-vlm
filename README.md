@@ -25,7 +25,7 @@ flowchart LR
 ```
 
 <p align="center">
-  <img src="docs/img/arquitectura_general.png" alt="Arquitectura modular general del sistema" width="100%">
+  <img src="docs/img/arquitectura_general.jpeg" alt="Arquitectura modular general del sistema" width="100%">
 </p>
 
 
@@ -76,7 +76,7 @@ flowchart LR
 </p>
 
 <p align="center">
-  <img src="docs/img/hmi_calibracion.png" alt="Interfaz HMI — Vista de Calibración Interactiva" width="100%">
+  <img src="docs/img/hmi_calibracion.jpg" alt="Interfaz HMI — Vista de Calibración Interactiva" width="100%">
   <br>
   <em>Vista de Calibración Interactiva con homografía planar.</em>
 </p>
