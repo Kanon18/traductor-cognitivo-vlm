@@ -1,0 +1,10 @@
+hablante_id,grupo_hablante,n_audios,dispositivo,microfono,entorno_ruido,procesamiento_audio,rango_edad,genero,acento_region,orden_presentacion,con_avisos
+H01,externo,30,iOS,integrado,moderado,crudo,18_25,masculino,Playas,aleatorio,19
+H02,externo,30,Android,auriculares_bt,silencioso,crudo,18_25,masculino,Daule,aleatorio,0
+H03,externo,30,Android,integrado,moderado,crudo,18_25,masculino,,aleatorio,0
+H04,externo,30,Android,integrado,silencioso,crudo,no_indica,no_indica,Milagro,aleatorio,0
+H05,externo,30,Android,integrado,moderado,filtro_navegador,18_25,femenino,Guayaquil,aleatorio,0
+H06,externo,30,Android,integrado,silencioso,crudo,26_35,masculino,Milagro,aleatorio,0
+H07,externo,30,iOS,integrado,silencioso,crudo,18_25,femenino,Guayaquil,aleatorio,0
+H08,externo,30,Windows,integrado,silencioso,crudo,18_25,masculino,Guayaquil,aleatorio,0
+H09,externo,30,Android,integrado,silencioso,crudo,18_25,masculino,Guayaquil,aleatorio,0

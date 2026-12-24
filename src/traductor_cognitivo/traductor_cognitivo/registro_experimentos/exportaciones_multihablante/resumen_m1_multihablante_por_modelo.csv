@@ -1,0 +1,7 @@
+subconjunto,modelo_whisper,n_hablantes,n_ejecuciones,ordenes_wer_cero_pct,wer_prom_pct,wer_std_pct,wer_corpus_pct,exactitud_prom_pct,latencia_prom_s,latencia_std_s,latencia_max_s,cold_start_s,ram_prom_mb,cpu_prom_pct,cumple_kpi1
+solo_externos_H01_H09,tiny,9,270,27.04,17.35,17.88,16.76,82.65,0.457,0.044,0.848,1.466,345.4,65.7,NO
+solo_externos_H01_H09,base,9,270,42.96,8.6,10.27,8.56,91.4,0.84,0.472,8.511,0.647,576.3,63.4,SI
+solo_externos_H01_H09,small,9,270,68.89,3.77,6.53,4.01,96.23,2.264,0.133,3.376,1.167,1096.7,60.6,NO
+todos_10_hablantes,tiny,9,270,27.04,17.35,17.88,16.76,82.65,0.457,0.044,0.848,1.466,345.4,65.7,NO
+todos_10_hablantes,base,9,270,42.96,8.6,10.27,8.56,91.4,0.84,0.472,8.511,0.647,576.3,63.4,SI
+todos_10_hablantes,small,9,270,68.89,3.77,6.53,4.01,96.23,2.264,0.133,3.376,1.167,1096.7,60.6,NO

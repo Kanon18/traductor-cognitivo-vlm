@@ -25,3 +25,14 @@ src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/audios/
 src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/evidencias_rutas/
 src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/planes_json/
 src/traductor_cognitivo/traductor_cognitivo/registro_experimentos/*.db
+
+# --- Privacidad y archivos pesados de experimentos ---
+**/Audios_zip/
+**/audios_multihablante/
+**/_mapa_privado_NO_PUBLICAR.csv
+**/*.bak.db
+
+# --- Temporales de Python / entorno ---
+__pycache__/
+*.pyc
+venv/
