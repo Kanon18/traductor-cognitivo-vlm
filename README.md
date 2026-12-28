@@ -103,8 +103,9 @@ traductor-cognitivo-vlm/
             ├── NotebooksColab/              # Cuadernos homologados del Módulo 2 (Colab GPU)
             ├── Images/                      # 5 escenarios oficiales (Escenario1.jpeg a Escenario5.jpeg)
             └── registro_experimentos/
-                ├── catalogo_pruebas.csv     # Catálogo oficial de los 30 casos de prueba
-                └── exportaciones/           # Tablas CSV consolidadas de resultados experimentales
+                ├── exportaciones/               # Tablas CSV consolidadas de resultados (KPI 1–KPI 4)
+                ├── exportaciones_multihablante/ # CSV anonimizados del estudio multi-hablante (H00–H09)
+                └── catalogo_pruebas.csv         # Catálogo oficial de los 30 casos de prueba
 ```
 
 ---
@@ -114,7 +115,7 @@ traductor-cognitivo-vlm/
 Antes de instalar el entorno local, asegúrate de contar con:
 
 * **Python 3.10 – 3.12** (probado en Python 3.12 en Ubuntu 24.04).
-* **Cuenta de Google Colab** ([colab.com](https://colab.research.google.com)) con acceso a GPU (funciona desde **Tesla T4** gratuita/Pro de 15 GB hasta **L4** o **A100**).
+* **Cuenta de Google Colab** ([colab.research.google.com](https://colab.research.google.com)) con acceso a GPU (funciona desde **Tesla T4** gratuita/Pro de 15 GB hasta **L4** o **A100**).
 * **Cuenta gratuita de Tailscale** ([tailscale.com](https://tailscale.com)) para enlazar tu PC local con el servidor en Google Colab mediante VPN privada.
 * **RoboDK** instalado localmente ([robodk.com](https://robodk.com) — la edición gratuita *Free/Limited* es suficiente para la simulación).
 * **Hardware opcional:** micrófono (para entrada por voz), cámara USB o celular con app IP Webcam (para captura en vivo) y robot físico **Niryo ONE** en la misma red local.
@@ -244,14 +245,14 @@ python communicationNode.py --robot Niryo --camara test --url-colab "http://100.
 
 ## 8. Resumen de Resultados Experimentales y Reproducibilidad
 
-El sistema fue evaluado bajo un protocolo modular encadenado sobre **5 escenarios** (`Images/Escenario1.jpeg` a `Escenario5.jpeg`) y **30 casos de prueba** (`17` traslados, `11` intercambios y `2` rechazos controlados). Los CSV consolidados ya se encuentran disponibles en `registro_experimentos/exportaciones/`.
+El sistema fue evaluado bajo un protocolo modular encadenado sobre **10 hablantes anonimizados** (`300` audios por variante de Whisper), **5 escenarios** (`Images/Escenario1.jpeg` a `Escenario5.jpeg`) y **30 casos de prueba** (`17` traslados, `11` intercambios y `2` rechazos controlados). Los CSV consolidados y anonimizados se encuentran disponibles en `registro_experimentos/exportaciones/` y `registro_experimentos/exportaciones_multihablante/`.
 
 | Indicador | Módulo | Resultado principal |
 | :--- | :--- | :--- |
-| **KPI 1 (Voz local)** | Faster-Whisper INT8 (CPU) | `small`: **99,51 %** exactitud (0,49 % WER) en 2,24 s · `base`: **98,94 %** en 0,76 s |
+| **KPI 1 (Voz local — 10 hablantes)** | Faster-Whisper INT8 (CPU) | `small`: **3,44 % WER** consolidado (`3,77 %` externos) en **2,26 s** · `base`: **7,84 % WER** en **0,83 s** |
 | **KPI 2 (VLM en T4)** | `Qwen3-VL-4B-Instruct` (`bfloat16`) | **100,00 %** JSON válido, sin colisión y anclaje visual (28/28) · **9,13 GB** VRAM pico |
 | **KPI 3 (Homografía)** | OpenCV DLT (9 puntos, 1600×1200) | **1,04 mm** error RMS (máx. 1,92 mm) · **2,02 mm** RMS fuera de muestra (*Hold-out*) |
-| **KPI 4 (Simulación)** | RoboDK (`SolveIK` + animación) | **Niryo ONE (6 GDL):** **96,67 %** éxito (0 colisiones) · **Dobot (4 GDL):** **30,00 %** (límite de envolvente en `Z_mesa`, 0 colisiones) |
+| **KPI 4 (Simulación)** | RoboDK (`SolveIK` + animación 3D) | **Niryo ONE (6 GDL, 100 % animado):** **93,33 %** éxito bruto (`90,00 %` estricto, 0 colisiones) · **Dobot (4 GDL):** **30,00 %** (límite de envolvente en `Z_mesa`, 0 colisiones) |
 
 <p align="center">
   <img src="docs/img/comparativa_vlm_kpi2.png" alt="Comparativa de modelos VLM en Tesla T4 (KPI 2)" width="100%">
